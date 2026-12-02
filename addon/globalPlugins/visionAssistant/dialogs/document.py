@@ -28,14 +28,17 @@ from ..ai.providers.gemini import GeminiHandler
 from ..ai.ocr import ChromeOCREngine
 from ..ai.translation import GoogleTranslator
 from ..utils.system import (
+	clean_markdown,
 	get_mime_type,
 	show_error_dialog,
 	get_file_path,
+	is_rtl_text,
 	markdown_to_html,
 	_is_failed_ocr_page,
 	OCRProgressStore,
 	ocr_cache_key,
 	TEXT_EXTENSIONS,
+	split_page_separators,
 )
 from ..utils.media_capture import GeminiLiveTTS
 from ..prompt_utils import get_prompt_text, apply_prompt_template
@@ -281,16 +284,18 @@ class ChatDialog(wx.Dialog):
 
 		# Translators: Prefix for an AI message line in the Live Assistant history.
 		ai_prefix = _("AI: ")
-		wx.CallAfter(self.display.AppendText, f"{ai_prefix}{resp}\n\n")
-		core.callLater(0, ui.message, ai_prefix + resp)
+		disp_resp = clean_markdown(resp) if nvda_config.conf["VisionAssistant"]["clean_markdown_chat"] else resp
+		wx.CallAfter(self.display.AppendText, f"{ai_prefix}{disp_resp}\n\n")
+		core.callLater(0, ui.message, ai_prefix + disp_resp)
 		if plugin_state.plugin_instance:
 			plugin_state.plugin_instance.current_status = _("Idle")
 
 
 class RangeDialog(wx.Dialog):
-	def __init__(self, parent, total_pages, initial_start=None, initial_end=None):
+	def __init__(self, parent, total_pages, initial_start=None, initial_end=None, show_ocr_options=True):
+		dlg_height = 320 if show_ocr_options else 260
 		# Translators: Title of the PDF and document options dialog (range, translation, etc.)
-		super().__init__(parent, title=_("Options"), size=(350, 320))
+		super().__init__(parent, title=_("Options"), size=(350, dlg_height))
 		from_page = 1
 		to_page = total_pages
 		if initial_start is not None:
@@ -334,21 +339,25 @@ class RangeDialog(wx.Dialog):
 		box_trans.Add(h_sizer, 1, wx.EXPAND | wx.ALL, 5)
 		sizer.Add(box_trans, 0, wx.EXPAND | wx.ALL, 10)
 
-		# Translators: Label for the checkbox that enables image descriptions during OCR in the extraction dialog
-		self.chk_describe_images = wx.CheckBox(self, label=_("Describe images inline during OCR"))
-		self.chk_describe_images.SetValue(
-			nvda_config.conf["VisionAssistant"].get("describe_images_ocr", True)
-		)
-		sizer.Add(self.chk_describe_images, 0, wx.ALL | wx.EXPAND, 10)
+		if show_ocr_options:
+			# Translators: Label for the checkbox that enables image descriptions during OCR in the extraction dialog
+			self.chk_describe_images = wx.CheckBox(self, label=_("Describe images inline during OCR"))
+			self.chk_describe_images.SetValue(
+				nvda_config.conf["VisionAssistant"].get("describe_images_ocr", True)
+			)
+			sizer.Add(self.chk_describe_images, 0, wx.ALL | wx.EXPAND, 10)
 
-		from ..utils.system import is_pdf_compression_supported
+			from ..utils.system import is_pdf_compression_supported
 
-		if is_pdf_compression_supported():
-			# Translators: Checkbox in PDF page range dialog to compress pages before uploading to AI.
-			self.chk_compress_pdf = wx.CheckBox(self, label=_("&Compress PDF pages before processing"))
-			self.chk_compress_pdf.SetValue(nvda_config.conf["VisionAssistant"].get("compress_pdf_ocr", False))
-			sizer.Add(self.chk_compress_pdf, 0, wx.ALL | wx.EXPAND, 10)
+			if is_pdf_compression_supported():
+				# Translators: Checkbox in PDF page range dialog to compress pages before uploading to AI.
+				self.chk_compress_pdf = wx.CheckBox(self, label=_("&Compress PDF pages before processing"))
+				self.chk_compress_pdf.SetValue(nvda_config.conf["VisionAssistant"].get("compress_pdf_ocr", False))
+				sizer.Add(self.chk_compress_pdf, 0, wx.ALL | wx.EXPAND, 10)
+			else:
+				self.chk_compress_pdf = None
 		else:
+			self.chk_describe_images = None
 			self.chk_compress_pdf = None
 
 		btn_sizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -369,7 +378,8 @@ class RangeDialog(wx.Dialog):
 
 	def get_settings(self):
 		cfg = sys.modules.get("config") or nvda_config
-		cfg.conf["VisionAssistant"]["describe_images_ocr"] = self.chk_describe_images.IsChecked()
+		if self.chk_describe_images is not None:
+			cfg.conf["VisionAssistant"]["describe_images_ocr"] = self.chk_describe_images.IsChecked()
 		if self.chk_compress_pdf is not None:
 			compress_pdf = self.chk_compress_pdf.IsChecked()
 			cfg.conf["VisionAssistant"]["compress_pdf_ocr"] = compress_pdf
@@ -388,7 +398,67 @@ class RangeDialog(wx.Dialog):
 		}
 
 
+class AudioRangeDialog(wx.Dialog):
+	def __init__(self, parent, min_page, max_page, current_page, title=None):
+		if not title:
+			# Translators: Title of the audio page range dialog
+			title = _("Generate Audio - Page Range")
+		super().__init__(parent, title=title, size=(320, 220))
+		sizer = wx.BoxSizer(wx.VERTICAL)
+
+		# Translators: Box title for page range selection in audio generation
+		box_range = wx.StaticBoxSizer(wx.VERTICAL, self, _("Page Range"))
+		g_sizer = wx.FlexGridSizer(2, 2, 10, 10)
+		g_sizer.AddGrowableCol(1, 1)
+
+		# Translators: Label for start page in audio generation
+		g_sizer.Add(wx.StaticText(self, label=_("From:")), 0, wx.ALIGN_CENTER_VERTICAL)
+		self.spin_from = wx.SpinCtrl(self, min=min_page, max=max_page, initial=current_page)
+		g_sizer.Add(self.spin_from, 1, wx.EXPAND)
+
+		# Translators: Label for end page in audio generation
+		g_sizer.Add(wx.StaticText(self, label=_("To:")), 0, wx.ALIGN_CENTER_VERTICAL)
+		self.spin_to = wx.SpinCtrl(self, min=min_page, max=max_page, initial=max_page)
+		g_sizer.Add(self.spin_to, 1, wx.EXPAND)
+
+		box_range.Add(g_sizer, 1, wx.EXPAND | wx.ALL, 10)
+		sizer.Add(box_range, 0, wx.EXPAND | wx.ALL, 10)
+
+		btn_sizer = self.CreateButtonSizer(wx.OK | wx.CANCEL)
+		if btn_sizer:
+			sizer.Add(btn_sizer, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
+
+		self.SetSizerAndFit(sizer)
+		self.CenterOnParent()
+		self.spin_from.SetFocus()
+		wx.CallAfter(self.spin_from.SetFocus)
+
+
+def _get_live_output_device():
+	import sys
+
+	cfg = sys.modules.get("config")
+	conf = getattr(cfg, "conf", {}) if cfg else {}
+	va = conf.get("VisionAssistant") if hasattr(conf, "get") else {}
+	dev = va.get("live_output_device", "") if hasattr(va, "get") else ""
+	if isinstance(dev, str) and dev:
+		return dev
+	audio = conf.get("audio") if hasattr(conf, "get") else {}
+	dev = audio.get("outputDevice", "") if hasattr(audio, "get") else ""
+	if isinstance(dev, str) and dev:
+		return dev
+	speech = conf.get("speech") if hasattr(conf, "get") else {}
+	dev = speech.get("outputDevice", "") if hasattr(speech, "get") else ""
+	if isinstance(dev, str) and dev:
+		return dev
+	return "default"
+
+
 class DocumentViewerDialog(wx.Dialog):
+	LIVE_STATE_IDLE = 0
+	LIVE_STATE_PLAYING = 1
+	LIVE_STATE_PAUSED = 2
+
 	def __init__(self, parent, virtual_doc, settings, resume=None, start_at=None):
 		# Translators: Title of settings group for Document Reader features
 		title_text = f"{vision_config.ADDON_NAME} - {_('Document Reader')}"
@@ -432,6 +502,18 @@ class DocumentViewerDialog(wx.Dialog):
 			plugin_state.plugin_instance._ocr_abort["document"] = False
 			plugin_state.plugin_instance.doc_viewer_dlg = self
 
+		self._live_state = self.LIVE_STATE_IDLE
+		self._live_player = None
+		self._live_player_lock = threading.Lock()
+		self._live_tts = None
+		self._live_stop_event = threading.Event()
+		self._live_pause_event = threading.Event()
+		self._live_chunks_pending = 0
+		self._live_page_gen = 0
+		self._live_player_has_on_done = None
+		self._live_thread = None
+		self._auto_advancing = False
+
 		self.init_ui()
 		self.Centre()
 		self._update_retry_button()
@@ -443,8 +525,11 @@ class DocumentViewerDialog(wx.Dialog):
 		for p in range(self.start_page, self.end_page + 1):
 			if p not in self.page_cache:
 				failed.append(p)
+				log.debug(f"Page {p + 1} marked failed: not in page_cache")
 			elif _is_failed_ocr_page(self.page_cache[p]):
 				failed.append(p)
+				snippet = repr(self.page_cache[p][:60]) if self.page_cache[p] else "empty"
+				log.debug(f"Page {p + 1} marked failed: _is_failed_ocr_page (snippet: {snippet})")
 		return failed
 
 	def _is_ocr_active(self):
@@ -591,6 +676,20 @@ class DocumentViewerDialog(wx.Dialog):
 			self.btn_ask.Disable()
 			self.btn_gemini.Disable()
 
+		show_live = AIHandler.is_gemini()
+		# Translators: Button in the document reader to start or pause live reading with AI voice.
+		self.btn_live_play = wx.Button(panel, label=_("Play with Gemini Live (Alt+P)"))
+		self.btn_live_play.Bind(wx.EVT_BUTTON, self.on_live_play_toggle)
+		self.btn_live_play.Show(show_live)
+		hbox_actions.Add(self.btn_live_play, 0, wx.RIGHT, 5)
+
+		# Translators: Button in the document reader to stop live reading.
+		self.btn_live_stop = wx.Button(panel, label=_("Stop (Alt+X)"))
+		self.btn_live_stop.Bind(wx.EVT_BUTTON, self.on_live_stop)
+		self.btn_live_stop.Show(show_live)
+		self.btn_live_stop.Disable()
+		hbox_actions.Add(self.btn_live_stop, 0, wx.RIGHT, 5)
+
 		# Translators: Button to generate audio
 		self.btn_tts = wx.Button(panel, label=_("Generate Audio (Alt+G)"))
 		self.btn_tts.Bind(wx.EVT_BUTTON, self.on_tts)
@@ -622,6 +721,9 @@ class DocumentViewerDialog(wx.Dialog):
 			(wx.ACCEL_ALT, ord("A"), self.btn_ask.GetId()),
 			(wx.ACCEL_ALT, ord("R"), self.btn_gemini.GetId()),
 		]
+		if show_live:
+			accel_list.append((wx.ACCEL_ALT, ord("P"), self.btn_live_play.GetId()))
+			accel_list.append((wx.ACCEL_ALT, ord("X"), self.btn_live_stop.GetId()))
 		if show_tts:
 			accel_list.append((wx.ACCEL_ALT, ord("G"), self.btn_tts.GetId()))
 
@@ -637,6 +739,7 @@ class DocumentViewerDialog(wx.Dialog):
 		self.txt_content.SetFocus()
 
 	def on_close(self, event):
+		self._stop_live_playback(ui_update=False)
 		self._record_history()
 		self._save_text_cache()
 		self._save_doc_progress()
@@ -659,11 +762,17 @@ class DocumentViewerDialog(wx.Dialog):
 			paths = list(self.v_doc.file_paths)
 			if not paths:
 				return
-			title = os.path.basename(paths[0])
-			if len(paths) > 1:
-				title += " +{0}".format(len(paths) - 1)
+			hist_store = HistoryStore(vision_config.HISTORY_FILE)
+			item_id = "document|" + "|".join(sorted(paths))
+			existing = hist_store.get(item_id)
+			if existing and isinstance(existing, dict) and existing.get("title"):
+				title = existing["title"]
+			else:
+				title = os.path.basename(paths[0])
+				if len(paths) > 1:
+					title += " +{0}".format(len(paths) - 1)
 			item = {
-				"id": "document|" + "|".join(sorted(paths)),
+				"id": item_id,
 				"type": "document",
 				"title": title,
 				# Translators: Subtitle for a document history entry showing the current page. {page} is the current page and {total} is the total number of pages.
@@ -678,11 +787,13 @@ class DocumentViewerDialog(wx.Dialog):
 					"current_page": self.current_page,
 				},
 			}
-			HistoryStore(vision_config.HISTORY_FILE).save(item)
+			hist_store.save(item)
 		except Exception as e:
 			log.debug(f"Document history save failed: {e}")
 
 	def _save_text_cache(self):
+		if not nvda_config.conf["VisionAssistant"].get("cache_document_text", True):
+			return
 		try:
 			from ..utils.storage import OCRTextCache, file_signature
 
@@ -892,6 +1003,8 @@ class DocumentViewerDialog(wx.Dialog):
 			)
 			if self.current_page in self.page_cache:
 				content = self.page_cache[self.current_page]
+				if nvda_config.conf["VisionAssistant"]["clean_markdown_chat"]:
+					content = clean_markdown(content)
 			else:
 				if self._is_ocr_active():
 					# Translators: Status when page is loading
@@ -909,13 +1022,16 @@ class DocumentViewerDialog(wx.Dialog):
 		except (RuntimeError, Exception) as e:
 			log.debug(f"update_view ignored exception on destroyed window: {e}")
 
-	def load_page(self, page_num, at_end=False):
+	def load_page(self, page_num, at_end=False, announce=True):
 		if page_num < self.start_page or page_num > self.end_page:
 			return
+		if getattr(self, "_live_state", 0) in (self.LIVE_STATE_PLAYING, self.LIVE_STATE_PAUSED) and not getattr(self, "_auto_advancing", False):
+			self._stop_live_playback()
 		self.current_page = page_num
 		self.cmb_pages.SetSelection(page_num - self.start_page)
-		# Translators: Spoken message when switching pages
-		ui.message(_("Page {num}").format(num=page_num + 1))
+		if announce:
+			# Translators: Spoken message when switching pages
+			ui.message(_("Page {num}").format(num=page_num + 1))
 		self.update_view(at_end=at_end)
 
 	def on_content_key_down(self, event):
@@ -980,6 +1096,12 @@ class DocumentViewerDialog(wx.Dialog):
 
 		combined_html = "".join(full_html)
 		try:
+			if is_rtl_text(combined_html):
+				combined_html = (
+					f'<div dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">'
+					f'{combined_html}'
+					f'</div>'
+				)
 			# Translators: Title of the formatted result window
 			ui.browseableMessage(combined_html, _("Formatted Content"), isHtml=True)
 		except Exception as e:
@@ -994,13 +1116,21 @@ class DocumentViewerDialog(wx.Dialog):
 			# Translators: Message box content for successful save
 			wx.MessageBox(_("No API Keys configured."), _("Error"), wx.ICON_ERROR)
 			return
+
+		if self.start_page == self.end_page or self.range_count <= 1:
+			self.do_rescan_current(event)
+			return
+
 		menu = wx.Menu()
 		# Translators: Menu option for current page
 		item_curr = menu.Append(wx.ID_ANY, _("Current Page"))
 		# Translators: Menu option for all pages
-		item_all = menu.Append(wx.ID_ANY, _("All Pages (In Range)"))
+		item_all = menu.Append(wx.ID_ANY, _("All Pages"))
+		# Translators: Menu option for custom page range
+		item_range = menu.Append(wx.ID_ANY, _("Page Range..."))
 		self.Bind(wx.EVT_MENU, self.do_rescan_current, item_curr)
 		self.Bind(wx.EVT_MENU, self.do_rescan_all, item_all)
+		self.Bind(wx.EVT_MENU, self.do_rescan_range, item_range)
 		self.PopupMenu(menu)
 		menu.Destroy()
 
@@ -1059,11 +1189,11 @@ class DocumentViewerDialog(wx.Dialog):
 
 		self.thread_pool.submit(_run)
 
-	def do_rescan_all(self, event):
+	def _rescan_page_span(self, start_idx, end_idx):
 		self._is_scanning = True
 		if plugin_state.plugin_instance:
 			plugin_state.plugin_instance._ocr_task_running["document"] = True
-		for p in range(self.start_page, self.end_page + 1):
+		for p in range(start_idx, end_idx + 1):
 			self.page_cache.pop(p, None)
 		self.update_view()
 		# Translators: Message during manual scan
@@ -1079,8 +1209,33 @@ class DocumentViewerDialog(wx.Dialog):
 		elif engine == "gemini" and p == "mistral" and not self.is_text_doc:
 			threading.Thread(target=self.mistral_scan_batch_thread, daemon=True).start()
 		else:
-			for i in range(self.start_page, self.end_page + 1):
+			for i in range(start_idx, end_idx + 1):
 				self.thread_pool.submit(self.process_page_worker, i)
+
+	def do_rescan_all(self, event):
+		self._rescan_page_span(self.start_page, self.end_page)
+
+	def do_rescan_range(self, event):
+		min_p = self.start_page + 1
+		max_p = self.end_page + 1
+		curr_p = self.current_page + 1
+
+		# Translators: Title of the page range dialog for AI rescan
+		dlg = AudioRangeDialog(self, min_page=min_p, max_page=max_p, current_page=curr_p, title=_("Rescan with AI - Page Range"))
+		if dlg.ShowModal() != wx.ID_OK:
+			dlg.Destroy()
+			return
+
+		from_p = dlg.spin_from.GetValue()
+		to_p = dlg.spin_to.GetValue()
+		dlg.Destroy()
+
+		if from_p > to_p:
+			from_p, to_p = to_p, from_p
+
+		start_idx = from_p - 1
+		end_idx = to_p - 1
+		self._rescan_page_span(start_idx, end_idx)
 
 	def gemini_scan_batch_thread(self):
 		engine = nvda_config.conf["VisionAssistant"]["ocr_engine"]
@@ -1119,6 +1274,7 @@ class DocumentViewerDialog(wx.Dialog):
 				plugin_state.plugin_instance._ocr_task_running["document"] = False
 			wx.CallAfter(self._update_retry_button)
 			wx.CallAfter(self.update_view)
+			log.info(f"Gemini batch scan finished: total_pages={self.range_count}")
 
 	def _process_ocr_batch(self, i, batch_end):
 		if self.abort:
@@ -1137,8 +1293,11 @@ class DocumentViewerDialog(wx.Dialog):
 		plugin_state.speak_status(progress_msg)
 		time.sleep(0.1)
 
+		range_str = f"{i + 1}-{batch_end + 1}"
+		log.info(f"Processing batch {range_str} ({current_batch_count} page(s))...")
 		upload_path = self.v_doc.create_merged_pdf(i, batch_end)
 		if not upload_path:
+			log.error(f"Failed to create merged PDF for batch {range_str}")
 			return
 
 		try:
@@ -1149,7 +1308,6 @@ class DocumentViewerDialog(wx.Dialog):
 					("response_lang", nvda_config.conf["VisionAssistant"]["ai_response_language"]),
 				],
 			)
-			range_str = f"{i + 1}-{batch_end + 1}"
 			results = GeminiHandler.upload_and_process_batch(
 				upload_path,
 				"application/pdf",
@@ -1163,19 +1321,28 @@ class DocumentViewerDialog(wx.Dialog):
 			if results and not is_ai_error(str(results[0])):
 				while results and not results[-1].strip():
 					results.pop()
+				log.info(
+					f"Gemini batch {range_str} OCR success: received {len(results)} item(s) "
+					f"({sum(len(r) for r in results if isinstance(r, str))} chars)"
+				)
 				for j in range(current_batch_count):
 					page_idx = i + j
 					if page_idx > self.end_page:
 						break
 					if j < len(results):
 						self.page_cache[page_idx] = results[j].strip()
+						log.debug(f"Page {page_idx + 1} cached ({len(results[j].strip())} chars)")
 					else:
 						self.page_cache.pop(page_idx, None)
+						log.warning(
+							f"Page {page_idx + 1} omitted from results (received {len(results)} of {current_batch_count})"
+						)
 				self._save_doc_progress()
 				self._on_extraction_complete()
 				wx.CallAfter(self.update_view)
 				return
 			err_msg = ai_error_message(results[0]) if results else "Unknown"
+			log.warning(f"Gemini batch {range_str} OCR returned error: {err_msg}")
 			if is_server_busy_error(err_msg):
 				for j in range(i, batch_end + 1):
 					self.page_cache.pop(j, None)
@@ -1265,6 +1432,10 @@ class DocumentViewerDialog(wx.Dialog):
 	def _report_batch_completion_status(self):
 		failed_pages = self._get_failed_pages()
 		if failed_pages:
+			log.warning(
+				f"Document batch completed with failures: total={self.range_count}, "
+				f"failed={len(failed_pages)} (pages: {[p + 1 for p in failed_pages]})"
+			)
 			msg = _(
 				# Translators: Status message when batch document processing completes with some failed pages. {failed} is the count of failed pages, {total} is total pages in the selected range.
 				"Processing finished with {failed} of {total} page(s) failed. Press Try Again to retry."
@@ -1276,6 +1447,7 @@ class DocumentViewerDialog(wx.Dialog):
 				plugin_state.plugin_instance.current_status = msg
 			plugin_state.speak_status(msg)
 		else:
+			log.info(f"Document batch completed successfully: all {self.range_count} page(s) processed.")
 			if plugin_state.plugin_instance:
 				plugin_state.plugin_instance.current_status = _("Idle")
 			# Translators: Success message shown when all batches of the document have been processed.
@@ -1314,7 +1486,7 @@ class DocumentViewerDialog(wx.Dialog):
 						break
 
 					if res and not is_ai_error(res):
-						results = res.split("[[[PAGE_SEP]]]")
+						results = split_page_separators(res)
 						is_empty_response = len(results) == 1 and not results[0].strip()
 
 						for j in range(current_batch_count):
@@ -1377,6 +1549,328 @@ class DocumentViewerDialog(wx.Dialog):
 		)
 		event.Skip()
 
+	def _create_live_player(self, dev=None):
+		import nvwave
+
+		if dev is None:
+			dev = _get_live_output_device()
+		try:
+			return nvwave.WavePlayer(
+				channels=1, samplesPerSec=24000, bitsPerSample=16, outputDevice=dev or "default"
+			)
+		except Exception as e:
+			log.warning(f"Document Reader: WavePlayer failed with device '{dev}' ({e}); using default.")
+			return nvwave.WavePlayer(channels=1, samplesPerSec=24000, bitsPerSample=16)
+
+	def on_live_play_toggle(self, event=None):
+		if not AIHandler.is_gemini():
+			return
+		if self._live_state == self.LIVE_STATE_IDLE:
+			self._start_live_playback()
+		elif self._live_state == self.LIVE_STATE_PLAYING:
+			self._pause_live_playback()
+		elif self._live_state == self.LIVE_STATE_PAUSED:
+			self._resume_live_playback()
+
+	def _start_live_playback(self):
+		keys = AIHandler.get_keys("gemini")
+		if not keys:
+			show_error_dialog(
+				# Translators: Error message shown when attempting live reading without a configured Gemini API key.
+				_("Gemini API key is required for live reading. Please configure a key in settings.")
+			)
+			return
+
+		voice = ""
+		if hasattr(self, "voice_sel") and self.voice_sel:
+			sel = self.voice_sel.GetSelection()
+			if sel != wx.NOT_FOUND:
+				voice = self.voice_sel.GetClientData(sel)
+		if not voice:
+			voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
+		gemini_voices = {v[0] for v in vision_config.GEMINI_VOICES}
+		if voice not in gemini_voices:
+			voice = "Puck"
+
+		self._live_state = self.LIVE_STATE_PLAYING
+		# Translators: Button in the document reader to pause live AI reading.
+		self.btn_live_play.SetLabel(_("Pause (Alt+P)"))
+		self.btn_live_stop.Enable()
+		self._live_stop_event.clear()
+		self._live_pause_event.set()
+
+		with self._live_player_lock:
+			self._live_player_has_on_done = None
+			self._current_live_device = _get_live_output_device()
+			self._live_player = self._create_live_player(self._current_live_device)
+
+		self._live_thread = threading.Thread(
+			target=self._live_read_loop, args=(voice, self.current_page), daemon=True
+		)
+		self._live_thread.start()
+
+	def _pause_live_playback(self):
+		if self._live_state != self.LIVE_STATE_PLAYING:
+			return
+		self._live_state = self.LIVE_STATE_PAUSED
+		self._live_pause_start = time.time()
+		self._live_pause_event.clear()
+		with self._live_player_lock:
+			if self._live_player:
+				try:
+					self._live_player.pause(True)
+				except Exception as e:
+					log.debug(f"Live player pause failed: {e}")
+		# Translators: Button in the document reader to resume live AI reading.
+		self.btn_live_play.SetLabel(_("Resume (Alt+P)"))
+		# Translators: Spoken announcement when live reading is paused.
+		ui.message(_("Paused."))
+
+	def _resume_live_playback(self):
+		if self._live_state != self.LIVE_STATE_PAUSED:
+			return
+		self._live_state = self.LIVE_STATE_PLAYING
+		with self._live_player_lock:
+			pause_start = getattr(self, "_live_pause_start", None)
+			pause_dur = (time.time() - pause_start) if isinstance(pause_start, (int, float)) else 0.0
+			curr_until = getattr(self, "_live_play_until", None)
+			base_until = curr_until if isinstance(curr_until, (int, float)) else time.time()
+			self._live_play_until = base_until + pause_dur
+
+			curr_dev = _get_live_output_device()
+			if curr_dev != getattr(self, "_current_live_device", None):
+				if self._live_player:
+					try:
+						self._live_player.stop()
+						self._live_player.close()
+					except Exception:
+						pass
+				self._current_live_device = curr_dev
+				self._live_player = self._create_live_player(curr_dev)
+			elif self._live_player:
+				try:
+					self._live_player.pause(False)
+				except Exception as e:
+					log.debug(f"Live player resume failed: {e}")
+		self._live_pause_event.set()
+		# Translators: Button in the document reader to pause live AI reading.
+		self.btn_live_play.SetLabel(_("Pause (Alt+P)"))
+		# Translators: Spoken announcement when live reading is resumed.
+		ui.message(_("Resumed."))
+
+	def on_live_stop(self, event=None):
+		if self._live_state == self.LIVE_STATE_IDLE:
+			return
+		self._stop_live_playback()
+		# Translators: Spoken announcement when live reading is stopped.
+		ui.message(_("Stopped."))
+
+	def _stop_live_playback(self, ui_update=True):
+		self._live_state = self.LIVE_STATE_IDLE
+		self._live_stop_event.set()
+		self._live_pause_event.set()
+
+		with self._live_player_lock:
+			self._live_page_gen += 1
+			self._live_chunks_pending = 0
+			self._live_play_until = 0.0
+			self._live_pause_start = 0.0
+			self._live_player_has_on_done = None
+			if self._live_player:
+				try:
+					self._live_player.stop()
+					self._live_player.close()
+				except Exception as e:
+					log.debug(f"Live player stop failed: {e}")
+				self._live_player = None
+
+		if self._live_tts:
+			try:
+				self._live_tts.close()
+			except Exception as e:
+				log.debug(f"Live TTS close failed: {e}")
+			self._live_tts = None
+
+		if ui_update and hasattr(self, "btn_live_play") and self.btn_live_play:
+			# Translators: Button in the document reader to start or pause live reading with AI voice.
+			self.btn_live_play.SetLabel(_("Play with Gemini Live (Alt+P)"))
+			self.btn_live_stop.Disable()
+
+	def _live_read_loop(self, voice, start_page):
+		tts = GeminiLiveTTS(voice=voice)
+		self._live_tts = tts
+		cur_p = start_page
+		log.debug(f"Live reader started at page {start_page + 1}/{self.end_page + 1} with voice '{voice}'")
+
+		while (
+			cur_p <= self.end_page
+			and not self._live_stop_event.is_set()
+			and not getattr(self, "abort", False)
+		):
+			while not self._live_pause_event.is_set():
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					break
+				time.sleep(0.05)
+			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				break
+
+			wait_ocr = 0
+			if cur_p not in self.page_cache and self._is_ocr_active():
+				log.debug(f"Live reader: waiting for OCR on page {cur_p + 1}")
+			while cur_p not in self.page_cache and wait_ocr < 600:
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					break
+				if not self._is_ocr_active():
+					break
+				time.sleep(0.1)
+				wait_ocr += 1
+
+			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				break
+
+			raw_content = self.page_cache.get(cur_p, "")
+			page_text = raw_content.strip() if isinstance(raw_content, str) else ""
+
+			if not page_text or _is_failed_ocr_page(page_text):
+				log.debug(f"Live reader: skipping empty or failed page {cur_p + 1}")
+				cur_p += 1
+				if cur_p <= self.end_page:
+					wx.CallAfter(self._advance_live_page, cur_p)
+				continue
+
+			log.debug(f"Live reader: streaming page {cur_p + 1}/{self.end_page + 1} ({len(page_text)} chars)")
+			with self._live_player_lock:
+				self._live_page_gen += 1
+				gen_id = self._live_page_gen
+				self._live_chunks_pending = 0
+				self._live_play_until = time.time()
+
+			def on_chunk(chunk_data):
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					return
+				with self._live_player_lock:
+					if gen_id != self._live_page_gen:
+						return
+					curr_dev = _get_live_output_device()
+					if curr_dev != getattr(self, "_current_live_device", None):
+						if self._live_player:
+							try:
+								self._live_player.stop()
+								self._live_player.close()
+							except Exception:
+								pass
+						self._current_live_device = curr_dev
+						self._live_player = self._create_live_player(curr_dev)
+						self._live_player_has_on_done = None
+					if not self._live_player:
+						return
+					duration = len(chunk_data) / 48000.0
+					self._live_play_until = max(time.time(), getattr(self, "_live_play_until", 0.0)) + duration
+					player = self._live_player
+					has_on_done = getattr(self, "_live_player_has_on_done", None)
+
+				if has_on_done is False:
+					try:
+						player.feed(chunk_data)
+					except Exception as feed_err:
+						log.debug(f"Live player feed error: {feed_err}")
+					return
+
+				def on_done(*args, **kwargs):
+					with self._live_player_lock:
+						if gen_id == self._live_page_gen and self._live_chunks_pending > 0:
+							self._live_chunks_pending -= 1
+
+				with self._live_player_lock:
+					self._live_chunks_pending += 1
+
+				try:
+					player.feed(chunk_data, onDone=on_done)
+					self._live_player_has_on_done = True
+				except TypeError:
+					with self._live_player_lock:
+						if gen_id == self._live_page_gen and self._live_chunks_pending > 0:
+							self._live_chunks_pending -= 1
+					self._live_player_has_on_done = False
+					try:
+						player.feed(chunk_data)
+					except Exception as feed_err:
+						log.debug(f"Live player feed error: {feed_err}")
+				except Exception as feed_err:
+					with self._live_player_lock:
+						if gen_id == self._live_page_gen and self._live_chunks_pending > 0:
+							self._live_chunks_pending -= 1
+					log.debug(f"Live player feed error: {feed_err}")
+
+			def abort_check():
+				return self._live_stop_event.is_set() or getattr(self, "abort", False)
+
+			try:
+				tts.stream(page_text, on_audio_chunk=on_chunk, abort_checker=abort_check)
+			except Exception as e:
+				log.warning(f"Live TTS stream exception on page {cur_p + 1}: {e}")
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					break
+
+			log.debug(f"Live reader: TTS stream completed for page {cur_p + 1}, waiting for audio playback to finish")
+			while True:
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					break
+				while not self._live_pause_event.is_set():
+					if self._live_stop_event.is_set() or getattr(self, "abort", False):
+						break
+					time.sleep(0.05)
+				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					break
+
+				with self._live_player_lock:
+					pending = self._live_chunks_pending
+					play_until = getattr(self, "_live_play_until", 0.0)
+					has_on_done = getattr(self, "_live_player_has_on_done", None)
+				now = time.time()
+				if has_on_done is True:
+					if pending <= 0 and now >= play_until + 0.1:
+						break
+					elif now >= play_until + 0.5:
+						log.debug(f"Live reader: audio drain completed by timeout fallback on page {cur_p + 1} (pending={pending})")
+						break
+				else:
+					if now >= play_until + 0.1:
+						break
+				time.sleep(0.05)
+
+			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				break
+
+			log.debug(f"Live reader: page {cur_p + 1} playback finished")
+			cur_p += 1
+			if cur_p <= self.end_page:
+				log.debug(f"Live reader: advancing to page {cur_p + 1}/{self.end_page + 1}")
+				wx.CallAfter(self._advance_live_page, cur_p)
+			else:
+				log.debug("Live reader: reached end of document")
+				break
+
+		wx.CallAfter(self._on_live_finished)
+
+	def _advance_live_page(self, next_page):
+		if getattr(self, "abort", False):
+			return
+		self._auto_advancing = True
+		try:
+			self.load_page(next_page, at_end=False, announce=False)
+			self._record_history()
+		finally:
+			self._auto_advancing = False
+
+	def _on_live_finished(self):
+		if getattr(self, "abort", False):
+			return
+		if self._live_state != self.LIVE_STATE_IDLE:
+			self._stop_live_playback()
+			# Translators: Spoken announcement when live reading of the document is finished.
+			ui.message(_("Reading complete."))
+
 	def on_tts(self, event):
 		if not AIHandler.is_tts_supported():
 			wx.MessageBox(
@@ -1391,13 +1885,20 @@ class DocumentViewerDialog(wx.Dialog):
 			wx.MessageBox(_("No API Keys configured."), _("Error"), wx.ICON_ERROR)
 			return
 
+		if self.start_page == self.end_page or self.range_count <= 1:
+			self.do_tts_current(event)
+			return
+
 		menu = wx.Menu()
 		# Translators: Menu option for TTS current page
 		item_curr = menu.Append(wx.ID_ANY, _("Generate for Current Page"))
 		# Translators: Menu option for TTS all pages
-		item_all = menu.Append(wx.ID_ANY, _("Generate for All Pages (In Range)"))
+		item_all = menu.Append(wx.ID_ANY, _("Generate for All Pages"))
+		# Translators: Menu option for TTS custom page range
+		item_range = menu.Append(wx.ID_ANY, _("Generate for Page Range..."))
 		self.Bind(wx.EVT_MENU, self.do_tts_current, item_curr)
 		self.Bind(wx.EVT_MENU, self.do_tts_all, item_all)
+		self.Bind(wx.EVT_MENU, self.do_tts_range, item_range)
 		self.PopupMenu(menu)
 		menu.Destroy()
 
@@ -1408,6 +1909,40 @@ class DocumentViewerDialog(wx.Dialog):
 			wx.MessageBox(_("No text to read."), "Error")
 			return
 		self._save_tts(text)
+
+	def do_tts_range(self, event):
+		min_p = self.start_page + 1
+		max_p = self.end_page + 1
+		curr_p = self.current_page + 1
+
+		dlg = AudioRangeDialog(self, min_page=min_p, max_page=max_p, current_page=curr_p)
+		if dlg.ShowModal() != wx.ID_OK:
+			dlg.Destroy()
+			return
+
+		from_p = dlg.spin_from.GetValue()
+		to_p = dlg.spin_to.GetValue()
+		dlg.Destroy()
+
+		if from_p > to_p:
+			from_p, to_p = to_p, from_p
+
+		start_idx = from_p - 1
+		end_idx = to_p - 1
+
+		failed_pages = [p for p in self._get_failed_pages() if start_idx <= p <= end_idx]
+		if failed_pages:
+			total_selected = end_idx - start_idx + 1
+			msg = _(
+				# Translators: Confirmation message when user attempts to save or export a document that has missing or failed pages. {missing} is the number of unprocessed/failed pages, {total} is the total selected pages.
+				"There are {missing} pages out of {total} that are not processed or failed.\nDo you want to continue anyway?"
+			).format(missing=len(failed_pages), total=total_selected)
+			# Translators: Title of the confirmation dialog when saving an incomplete document.
+			title = _("Incomplete Document")
+			if wx.MessageBox(msg, title, wx.YES_NO | wx.ICON_WARNING, self) != wx.YES:
+				return
+
+		threading.Thread(target=self.tts_batch_thread, args=(start_idx, end_idx), daemon=True).start()
 
 	def do_tts_all(self, event):
 		failed_pages = self._get_failed_pages()
@@ -1423,13 +1958,18 @@ class DocumentViewerDialog(wx.Dialog):
 			title = _("Incomplete Document")
 			if wx.MessageBox(msg, title, wx.YES_NO | wx.ICON_WARNING, self) != wx.YES:
 				return
-		threading.Thread(target=self.tts_batch_thread, daemon=True).start()
+		threading.Thread(target=self.tts_batch_thread, args=(self.start_page, self.end_page), daemon=True).start()
 
-	def tts_batch_thread(self):
+	def tts_batch_thread(self, range_start=None, range_end=None):
+		if range_start is None:
+			range_start = self.start_page
+		if range_end is None:
+			range_end = self.end_page
+
 		page_texts = []
 		# Translators: Message while gathering text
 		plugin_state.speak_status(_("Gathering text for audio..."))
-		for i in range(self.start_page, self.end_page + 1):
+		for i in range(range_start, range_end + 1):
 			if getattr(self, "abort", False):
 				return
 			wait_count = 0
@@ -1451,8 +1991,28 @@ class DocumentViewerDialog(wx.Dialog):
 		wx.CallAfter(self._save_tts, page_texts)
 
 	def _save_tts(self, text):
-		# Translators: File dialog title for saving audio
-		path = get_file_path(_("Save Audio"), "MP3 Files (*.mp3)|*.mp3|WAV Files (*.wav)|*.wav", mode="save")
+		default_name = ""
+		default_dir = ""
+		if self.v_doc and self.v_doc.file_paths:
+			first_path = self.v_doc.file_paths[0]
+			base = os.path.basename(first_path)
+			name, _ext = os.path.splitext(base)
+			default_name = name + ".mp3"
+			src_dir = os.path.dirname(first_path)
+			if src_dir and os.path.isdir(src_dir):
+				default_dir = src_dir
+		if not default_dir:
+			cfg_dir = nvda_config.conf["VisionAssistant"].get("exportPath", "")
+			if cfg_dir and os.path.isdir(cfg_dir):
+				default_dir = cfg_dir
+		path = get_file_path(
+			# Translators: File dialog title for saving audio
+			_("Save Audio"),
+			"MP3 Files (*.mp3)|*.mp3|WAV Files (*.wav)|*.wav",
+			mode="save",
+			default_name=default_name,
+			default_dir=default_dir,
+		)
 		if path:
 			voice = nvda_config.conf["VisionAssistant"]["tts_voice"]
 			if hasattr(self, "voice_sel") and self.voice_sel:
@@ -1639,12 +2199,21 @@ class DocumentViewerDialog(wx.Dialog):
 
 		wildcard = "Text File (*.txt)|*.txt|HTML File (*.html)|*.html"
 		default_name = ""
+		default_dir = ""
 		if self.v_doc and self.v_doc.file_paths:
-			base = os.path.basename(self.v_doc.file_paths[0])
+			first_path = self.v_doc.file_paths[0]
+			base = os.path.basename(first_path)
 			name, _ext = os.path.splitext(base)
 			default_name = name + ".txt"
+			src_dir = os.path.dirname(first_path)
+			if src_dir and os.path.isdir(src_dir):
+				default_dir = src_dir
+		if not default_dir:
+			cfg_dir = nvda_config.conf["VisionAssistant"].get("exportPath", "")
+			if cfg_dir and os.path.isdir(cfg_dir):
+				default_dir = cfg_dir
 		# Translators: File dialog title for saving
-		path = get_file_path(_("Save"), wildcard, mode="save", default_name=default_name)
+		path = get_file_path(_("Save"), wildcard, mode="save", default_name=default_name, default_dir=default_dir)
 		if path:
 			is_html = path.lower().endswith(".html")
 			self.btn_save.Disable()
@@ -1690,11 +2259,12 @@ class DocumentViewerDialog(wx.Dialog):
 					sep = (
 						"" if i == self.start_page else '<br clear="all" style="page-break-before:always" />'
 					)
+					div_dir = 'dir="rtl" style="direction: rtl; text-align: right;"' if is_rtl_text(txt) else 'dir="auto"'
 					if include_page_nums:
 						page_label = _("Page {num}").format(num=i + 1)
-						full_content.append(f'{sep}<div dir="auto"><h2>{page_label}</h2>{h}</div>')
+						full_content.append(f'{sep}<div {div_dir}><h2>{page_label}</h2>{h}</div>')
 					else:
-						full_content.append(f'{sep}<div dir="auto">{h}</div>')
+						full_content.append(f'{sep}<div {div_dir}>{h}</div>')
 				else:
 					if include_page_nums:
 						sep = "" if i == self.start_page else "\n"
@@ -1706,9 +2276,34 @@ class DocumentViewerDialog(wx.Dialog):
 				return
 			with open(path, "w", encoding="utf-8-sig") as f:
 				if is_html:
-					f.write(
-						f'<!DOCTYPE html><html dir="auto"><head><meta charset="UTF-8"></head><body>{"".join(full_content)}</body></html>'
-					)
+					raw_body = "".join(full_content)
+					is_doc_rtl = is_rtl_text(raw_body)
+					if is_doc_rtl:
+						f.write(
+							f'<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8">'
+							f'<style>'
+							f'body{{font-family:Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl;text-align:right;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
+							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px;direction:rtl;text-align:right}}'
+							f'table{{direction:rtl;text-align:right;width:100%;border-collapse:collapse;margin-bottom:10px}}'
+							f'td,th{{border:1px solid #ccc;padding:8px;text-align:right;direction:rtl}}'
+							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace;direction:ltr;text-align:left}}'
+							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;direction:ltr}}'
+							f'</style>'
+							f'</head><body dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">{raw_body}</body></html>'
+						)
+					else:
+						f.write(
+							f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8">'
+							f'<style>'
+							f'body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
+							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}'
+							f'table{{width:100%;border-collapse:collapse;margin-bottom:10px}}'
+							f'td,th{{border:1px solid #ccc;padding:8px;text-align:left}}'
+							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}'
+							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}'
+							f'</style>'
+							f'</head><body>{raw_body}</body></html>'
+						)
 				else:
 					f.write("\n".join(full_content))
 			# Translators: Status label when save is complete

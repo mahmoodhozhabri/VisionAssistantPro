@@ -50,6 +50,202 @@ class AudioMixin:
 	def script_smartDictation(self, gesture):
 		self._toggle_voice_capture("transcribe")
 
+	def _get_live_dictation_language_code(self):
+		conf = nvda_config.conf["VisionAssistant"]
+		s = conf.get("dictation_language", "")
+		if not s:
+			s = conf.get("source_language", "auto")
+		return s if s else "auto"
+
+	def _get_or_create_live_dict_session(self):
+		self._cancel_dict_idle_timer()
+		session = getattr(self, "_live_dict_warm_session", None)
+		conf = nvda_config.conf["VisionAssistant"]
+		lang = self._get_live_dictation_language_code()
+		model = conf.get("gemini_live_dictation_model", "") or vision_config.DEFAULT_LIVE_TRANSCRIBE_MODEL
+
+		if session and session.is_alive() and getattr(session, "language_code", None) == lang and getattr(session, "model", None) == model:
+			if session.start_turn():
+				return session
+
+		if session:
+			try:
+				session.stop()
+			except Exception:
+				pass
+			self._live_dict_warm_session = None
+
+		from ..ai.live_dictation import LiveDictationSession
+
+		session = LiveDictationSession(
+			language_code=lang,
+			model=model,
+			on_error=lambda err: wx.CallAfter(show_error_dialog, err),
+		)
+		try:
+			started = session.start()
+		except Exception:
+			started = False
+
+		if started:
+			self._live_dict_warm_session = session
+			return session
+		return None
+
+	def _schedule_dict_idle_timer(self, delay=120.0):
+		def _do_schedule():
+			self._cancel_dict_idle_timer()
+			self._dict_idle_timer = wx.CallLater(int(delay * 1000), self._close_warm_dictation_session)
+		wx.CallAfter(_do_schedule)
+
+	def _cancel_dict_idle_timer(self):
+		timer = getattr(self, "_dict_idle_timer", None)
+		if timer:
+			try:
+				timer.Stop()
+			except Exception:
+				pass
+			self._dict_idle_timer = None
+
+	def _close_warm_dictation_session(self):
+		self._cancel_dict_idle_timer()
+		session = getattr(self, "_live_dict_warm_session", None)
+		if session:
+			try:
+				session.stop()
+			except Exception:
+				pass
+			self._live_dict_warm_session = None
+
+	def _toggle_live_dictation(self):
+		now = time.time()
+		if now - getattr(self, "_last_live_dict_toggle_time", 0) < 0.35:
+			return
+		self._last_live_dict_toggle_time = now
+
+		session = getattr(self, "_live_dict_active_session", None)
+		if session:
+			self._live_dict_active_session = None
+			tones.beep(500, 100)
+			# Translators: Message reported when processing dictation
+			core.callLater(0, self.report_status, _("Typing..."))
+
+			def _finish():
+				text = session.finish_and_wait(timeout=3.5, keep_alive=True)
+				if text:
+					cleaned = clean_markdown(text)
+					core.callLater(0, self._paste_text, cleaned)
+				else:
+					# Translators: Message reported when no speech is detected in dictation.
+					core.callLater(0, self.report_status, _("No speech detected."))
+				self._schedule_dict_idle_timer(120.0)
+
+			threading.Thread(target=_finish, daemon=True).start()
+		else:
+			if getattr(self, "_live_dict_busy", False):
+				return
+			self._live_dict_busy = True
+			tones.beep(800, 100)
+			# Translators: Message reported when dictation recording starts.
+			core.callLater(0, self.report_status, _("Listening..."))
+			try:
+				active = self._get_or_create_live_dict_session()
+				if active:
+					self._live_dict_active_session = active
+				else:
+					self._toggle_voice_capture("transcribe")
+			finally:
+				self._live_dict_busy = False
+
+	def _start_dictation_ptt_monitor(self):
+		conf = nvda_config.conf["VisionAssistant"]
+		mode = conf.get("live_dictation_mode", "")
+		if not mode:
+			mode = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+		if mode != "ptt":
+			self._stop_dictation_ptt_monitor()
+			return
+
+		key = (conf.get("live_dictation_key", "") or conf.get("live_dictation_ptt_key", "")).strip()
+		from ..prompt_utils import hotkey_spec_to_vks
+		self._dict_ptt_vks = hotkey_spec_to_vks(key) if key else None
+
+		if not self._dict_ptt_vks:
+			self._stop_dictation_ptt_monitor()
+			return
+
+		thread = getattr(self, "_dict_ptt_thread", None)
+		if thread and thread.is_alive():
+			return
+
+		self._dict_ptt_running = True
+		self._dict_ptt_thread = threading.Thread(target=self._dictation_ptt_loop, daemon=True)
+		self._dict_ptt_thread.start()
+
+	def _stop_dictation_ptt_monitor(self):
+		self._dict_ptt_running = False
+		self._live_dict_active_session = None
+		self._close_warm_dictation_session()
+
+	def _dictation_ptt_loop(self):
+		was_held = False
+		from ..prompt_utils import is_hotkey_held
+		while getattr(self, "_dict_ptt_running", False):
+			conf = nvda_config.conf["VisionAssistant"]
+			mode = conf.get("live_dictation_mode", "")
+			if not mode:
+				mode = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+			if mode != "ptt":
+				time.sleep(0.1)
+				continue
+
+			vks = getattr(self, "_dict_ptt_vks", None)
+			if not vks:
+				time.sleep(0.1)
+				continue
+
+			if ctypes.windll.user32.GetAsyncKeyState(27) & 0x8000:
+				session = getattr(self, "_live_dict_active_session", None)
+				if session:
+					self._live_dict_active_session = None
+					self._close_warm_dictation_session()
+					was_held = False
+					tones.beep(220, 60)
+
+			held = is_hotkey_held(vks)
+			if held != was_held:
+				was_held = held
+				if held:
+					self._on_dictation_ptt_down()
+				else:
+					self._on_dictation_ptt_up()
+			time.sleep(0.02)
+
+	def _on_dictation_ptt_down(self):
+		if getattr(self, "_live_dict_active_session", None):
+			return
+		tones.beep(880, 40)
+		active = self._get_or_create_live_dict_session()
+		if active:
+			self._live_dict_active_session = active
+
+	def _on_dictation_ptt_up(self):
+		session = getattr(self, "_live_dict_active_session", None)
+		if not session:
+			return
+		self._live_dict_active_session = None
+		tones.beep(440, 40)
+
+		def _finish():
+			text = session.finish_and_wait(timeout=3.5, keep_alive=True)
+			if text:
+				cleaned = clean_markdown(text)
+				core.callLater(0, self._paste_text, cleaned)
+			self._schedule_dict_idle_timer(120.0)
+
+		threading.Thread(target=_finish, daemon=True).start()
+
+
 	@scriptHandler.script(
 		# Translators: Script description for 'Shows a list of available commands in the layer.' in Input Gestures dialog.
 		description=_("Records voice, transcribes and translates it using AI, and types the result."),
@@ -143,8 +339,10 @@ class AudioMixin:
 
 			if mode == "transcribe":
 				dictation_template = get_prompt_text("dictation_transcribe")
-				s_name = vision_config.get_lang_name("source_language")
-				is_auto = vision_config.is_auto_language("source_language")
+				conf = nvda_config.conf["VisionAssistant"]
+				dict_key = "dictation_language" if conf.get("dictation_language", "") else "source_language"
+				s_name = vision_config.get_lang_name(dict_key)
+				is_auto = vision_config.is_auto_language(dict_key)
 				p = apply_prompt_template(
 					dictation_template,
 					[
@@ -400,7 +598,7 @@ class AudioMixin:
 				log.debug(f"Duration probe failed: {e}")
 			log.debug(f"Live dubbing duration: {duration_sec:.1f}s")
 
-			model = "gemini-3.5-live-translate-preview"
+			model = "gemini-4-live-translate"
 			api_keys = AIHandler.get_keys("gemini")
 			if not api_keys:
 				# Translators: Error message when TTS is not supported by the provider

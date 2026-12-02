@@ -42,6 +42,8 @@ from ..utils.system import (
 	check_screen_curtain_active,
 	get_focused_explorer_files,
 	clean_json_fence,
+	VideoProgressStore,
+	video_progress_key,
 )
 from ..dialogs.media import VideoSourceDialog, VideoSRTProgressDialog
 
@@ -60,6 +62,10 @@ class VideoMixin:
 		if getattr(self, "toggling", False):
 			self.finish()
 		if getattr(self, "_dialog_open", False):
+			return
+
+		if getattr(self, "_video_task_running", False):
+			self._stop_video_task()
 			return
 
 		focused_paths = get_focused_explorer_files()
@@ -121,6 +127,27 @@ class VideoMixin:
 		else:
 			wx.CallLater(100, self._open_video_dialog)
 
+	def _stop_video_task(self):
+		self._video_abort = True
+		prog_dlg = getattr(self, "_active_video_prog_dlg", None)
+		if prog_dlg:
+			try:
+				prog_dlg.abort = True
+				prog_dlg.Close()
+			except Exception as e:
+				log.debug(f"Video progress dialog close failed: {e}")
+		self._video_task_running = False
+		self._active_video_prog_dlg = None
+		self.current_status = _("Idle")
+		try:
+			import speech
+
+			speech.cancelSpeech()
+		except Exception:
+			pass
+		tones.beep(300, 150)
+		ui.message(_("Stopped."))
+
 	def _prompt_youtube_duration(self, is_youtube, is_srt_mode):
 		if not (is_youtube and is_srt_mode):
 			return None, False
@@ -164,6 +191,10 @@ class VideoMixin:
 			_("General Video Analysis"),
 			# Translators: Option to generate an Audio Description SRT file.
 			_("Generate Audio Description (SRT File)"),
+			# Translators: Option to generate dialogue subtitles in the original spoken language.
+			_("Generate Dialogue Subtitles (Original Language)"),
+			# Translators: Option to generate dialogue subtitles translated to the target language.
+			_("Generate Dialogue Subtitles (Translated)"),
 		]
 
 		gui.mainFrame.prePopup()
@@ -181,14 +212,24 @@ class VideoMixin:
 		gui.mainFrame.postPopup()
 
 		if res == wx.ID_OK:
-			is_srt_mode = selection == 1
+			is_srt_mode = selection in (1, 2, 3)
+			srt_type = "subtitles" if selection in (2, 3) else "ad"
+			translate_subtitles = selection == 3
+			target_lang_name = ""
+			if translate_subtitles:
+				t_code = nvda_config.conf["VisionAssistant"].get("video_subtitle_target_language")
+				if t_code:
+					t_match = next((x[0] for x in vision_config.TARGET_LIST if x[1] == t_code), None)
+					target_lang_name = t_match or vision_config.get_lang_name("target_language")
+				else:
+					target_lang_name = vision_config.get_lang_name("target_language")
 			is_youtube = not is_local and any(d in target_path.lower() for d in ["youtube.com", "youtu.be"])
 			manual_duration_sec, cancelled = self._prompt_youtube_duration(is_youtube, is_srt_mode)
 			if cancelled:
 				self._dialog_open = False
 				return
 
-			series_name = self._guess_series_name(target_path) if (is_srt_mode and is_local) else ""
+			series_name = self._guess_series_name(target_path) if (is_srt_mode and srt_type == "ad" and is_local) else ""
 
 			prog_dlg = None
 			if is_srt_mode:
@@ -202,6 +243,10 @@ class VideoMixin:
 								True,
 								dialog_instance,
 								getattr(dialog_instance, "series_name", None),
+								None,
+								srt_type,
+								translate_subtitles,
+								target_lang_name,
 							),
 							daemon=True,
 						).start()
@@ -214,6 +259,10 @@ class VideoMixin:
 								dialog_instance,
 								manual_duration_sec,
 								getattr(dialog_instance, "series_name", None),
+								None,
+								srt_type,
+								translate_subtitles,
+								target_lang_name,
 							),
 							daemon=True,
 						).start()
@@ -231,6 +280,9 @@ class VideoMixin:
 								dialog_instance,
 								getattr(dialog_instance, "series_name", None),
 								rs,
+								srt_type,
+								translate_subtitles,
+								target_lang_name,
 							),
 							daemon=True,
 						).start()
@@ -244,6 +296,9 @@ class VideoMixin:
 								manual_duration_sec,
 								getattr(dialog_instance, "series_name", None),
 								rs,
+								srt_type,
+								translate_subtitles,
+								target_lang_name,
 							),
 							daemon=True,
 						).start()
@@ -253,6 +308,7 @@ class VideoMixin:
 					regenerate_cb=run_generation,
 					original_path=target_path if is_local else None,
 					series_name=series_name,
+					mode=srt_type,
 				)
 				prog_dlg.retry_cb = run_retry
 				prog_dlg.Show()
@@ -260,13 +316,23 @@ class VideoMixin:
 			if is_local:
 				threading.Thread(
 					target=self._thread_local_video,
-					args=(target_path, is_srt_mode, prog_dlg, series_name),
+					args=(target_path, is_srt_mode, prog_dlg, series_name, None, srt_type, translate_subtitles, target_lang_name),
 					daemon=True,
 				).start()
 			else:
 				threading.Thread(
 					target=self._thread_video,
-					args=(target_path, is_srt_mode, prog_dlg, manual_duration_sec, series_name),
+					args=(
+						target_path,
+						is_srt_mode,
+						prog_dlg,
+						manual_duration_sec,
+						series_name,
+						None,
+						srt_type,
+						translate_subtitles,
+						target_lang_name,
+					),
 					daemon=True,
 				).start()
 
@@ -292,17 +358,28 @@ class VideoMixin:
 		res = dlg.ShowModal()
 
 		is_srt_mode = False
+		srt_type = "ad"
+		translate_subtitles = False
+		target_lang_name = ""
 		chars_as_sub = True
 		add_disclaimer = True
 		input_val = ""
 		series_name = ""
 
 		if res == wx.ID_OK:
-			is_srt_mode = dlg.action_choice.GetSelection() == 1
+			sel = dlg.action_choice.GetSelection()
+			is_srt_mode = sel in (1, 2)
+			srt_type = "subtitles" if sel == 2 else "ad"
 			if is_srt_mode:
-				chars_as_sub = dlg.chars_as_sub_check.Value
 				add_disclaimer = dlg.disclaimer_check.Value
-				series_name = dlg.selected_series()
+				if srt_type == "ad":
+					chars_as_sub = dlg.chars_as_sub_check.Value
+					series_name = dlg.selected_series()
+				else:
+					translate_subtitles = dlg.translate_sub_check.Value
+					target_lang_code = dlg.selected_target_lang()
+					target_lang_name = dlg.selected_target_lang_name()
+					nvda_config.conf["VisionAssistant"]["video_subtitle_target_language"] = target_lang_code
 			input_val = dlg.url_input.GetValue().strip()
 			auto_series = dlg.is_auto_series()
 
@@ -321,10 +398,13 @@ class VideoMixin:
 			log.warning(f"Local file check failed: {e}")
 
 		if is_srt_mode:
-			nvda_config.conf["VisionAssistant"]["video_chars_as_subtitle"] = chars_as_sub
+			if srt_type == "ad":
+				nvda_config.conf["VisionAssistant"]["video_chars_as_subtitle"] = chars_as_sub
+				if not series_name and is_local_file and auto_series:
+					series_name = self._guess_series_name(input_val)
+			else:
+				nvda_config.conf["VisionAssistant"]["video_translate_subtitles"] = translate_subtitles
 			nvda_config.conf["VisionAssistant"]["video_add_disclaimer"] = add_disclaimer
-			if not series_name and is_local_file and auto_series:
-				series_name = self._guess_series_name(input_val)
 
 		is_youtube = not is_local_file and any(d in input_val.lower() for d in ["youtube.com", "youtu.be"])
 		manual_duration_sec, cancelled = self._prompt_youtube_duration(is_youtube, is_srt_mode)
@@ -344,6 +424,10 @@ class VideoMixin:
 							True,
 							dialog_instance,
 							getattr(dialog_instance, "series_name", None),
+							None,
+							srt_type,
+							translate_subtitles,
+							target_lang_name,
 						),
 						daemon=True,
 					).start()
@@ -356,6 +440,10 @@ class VideoMixin:
 							dialog_instance,
 							manual_duration_sec,
 							getattr(dialog_instance, "series_name", None),
+							None,
+							srt_type,
+							translate_subtitles,
+							target_lang_name,
 						),
 						daemon=True,
 					).start()
@@ -373,6 +461,9 @@ class VideoMixin:
 							dialog_instance,
 							getattr(dialog_instance, "series_name", None),
 							rs,
+							srt_type,
+							translate_subtitles,
+							target_lang_name,
 						),
 						daemon=True,
 					).start()
@@ -386,6 +477,9 @@ class VideoMixin:
 							manual_duration_sec,
 							getattr(dialog_instance, "series_name", None),
 							rs,
+							srt_type,
+							translate_subtitles,
+							target_lang_name,
 						),
 						daemon=True,
 					).start()
@@ -395,6 +489,7 @@ class VideoMixin:
 				regenerate_cb=run_generation,
 				original_path=input_val if is_local_file else None,
 				series_name=series_name,
+				mode=srt_type,
 			)
 			prog_dlg.retry_cb = run_retry
 			prog_dlg.Show()
@@ -402,13 +497,23 @@ class VideoMixin:
 		if is_local_file:
 			threading.Thread(
 				target=self._thread_local_video,
-				args=(input_val, is_srt_mode, prog_dlg, series_name),
+				args=(input_val, is_srt_mode, prog_dlg, series_name, None, srt_type, translate_subtitles, target_lang_name),
 				daemon=True,
 			).start()
 		else:
 			threading.Thread(
 				target=self._thread_video,
-				args=(input_val, is_srt_mode, prog_dlg, manual_duration_sec, series_name),
+				args=(
+					input_val,
+					is_srt_mode,
+					prog_dlg,
+					manual_duration_sec,
+					series_name,
+					None,
+					srt_type,
+					translate_subtitles,
+					target_lang_name,
+				),
 				daemon=True,
 			).start()
 
@@ -432,7 +537,10 @@ class VideoMixin:
 				if isinstance(data, list):
 					descriptions = data
 				elif isinstance(data, dict):
-					descriptions = data.get("descriptions", data.get("descriptions_list", []))
+					descriptions = data.get(
+						"descriptions",
+						data.get("descriptions_list", data.get("subtitles", data.get("captions", []))),
+					)
 			except Exception:
 				pass
 
@@ -491,6 +599,79 @@ class VideoMixin:
 		)
 		return re.sub(r"[_.\- ]+$", "", cleaned).strip()
 
+	def _maybe_resume_video(self, source, is_srt_mode):
+		v_key = video_progress_key(source, is_srt_mode)
+		record = VideoProgressStore.load(v_key)
+		if not record:
+			return None
+
+		source_path = getattr(source, "path", None)
+		if source_path and os.path.isfile(source_path):
+			saved_mtime = record.get("mtime")
+			if saved_mtime and abs(os.path.getmtime(source_path) - saved_mtime) > 2:
+				VideoProgressStore.clear(v_key)
+				return None
+
+		seg_idx = record.get("seg_idx", 0)
+		intervals = record.get("intervals", [])
+		total_segs = len(intervals)
+		master_data_list = record.get("master_data_list", [])
+
+		if seg_idx <= 0 or (total_segs > 0 and seg_idx >= total_segs):
+			VideoProgressStore.clear(v_key)
+			return None
+
+		done_segs = len(master_data_list)
+		if done_segs == 0 and not record.get("final_res_string"):
+			VideoProgressStore.clear(v_key)
+			return None
+
+		completed_sec = 0
+		total_dur = record.get("duration_sec", 0)
+		if intervals and 0 < done_segs <= len(intervals):
+			completed_sec = intervals[done_segs - 1][1]
+
+		def fmt_dur(sec):
+			s = int(sec)
+			m, s = s // 60, s % 60
+			h, m = m // 60, m % 60
+			if h > 0:
+				return f"{h:02d}:{m:02d}:{s:02d}"
+			return f"{m:02d}:{s:02d}"
+
+		# Translators: Title of the confirmation dialog asking to resume an unfinished video analysis.
+		title = _("Unfinished Video Analysis")
+		msg = _(
+			# Translators: Message asking whether to continue an interrupted video analysis. {done} is completed segments, {total} is total segments, {done_dur} is completed duration, and {total_dur} is total video duration.
+			"You have an unfinished video analysis: {done} of {total} segments ({done_dur} of {total_dur}) processed. Would you like to continue from where it stopped?",
+		).format(
+			done=done_segs,
+			total=total_segs,
+			done_dur=fmt_dur(completed_sec),
+			total_dur=fmt_dur(total_dur) if total_dur else "?",
+		)
+
+		result = {}
+		done = threading.Event()
+
+		def ask():
+			try:
+				result["yes"] = gui.messageBox(msg, title, wx.YES_NO | wx.ICON_QUESTION) == wx.YES
+			finally:
+				done.set()
+
+		if wx.IsMainThread():
+			ask()
+		else:
+			wx.CallAfter(ask)
+			done.wait()
+
+		if result.get("yes"):
+			return record
+		else:
+			VideoProgressStore.clear(v_key)
+			return None
+
 	def _thread_local_video(
 		self,
 		path,
@@ -498,6 +679,9 @@ class VideoMixin:
 		prog_dlg=None,
 		series_name=None,
 		resume_state=None,
+		srt_type="ad",
+		translate_subtitles=False,
+		target_lang_name="",
 	):
 		self._run_video_analysis(
 			_LocalVideoSource(path),
@@ -505,6 +689,9 @@ class VideoMixin:
 			prog_dlg=prog_dlg,
 			series_name=series_name,
 			resume_state=resume_state,
+			srt_type=srt_type,
+			translate_subtitles=translate_subtitles,
+			target_lang_name=target_lang_name,
 		)
 
 	def _thread_video(
@@ -515,6 +702,9 @@ class VideoMixin:
 		manual_duration_sec=None,
 		series_name=None,
 		resume_state=None,
+		srt_type="ad",
+		translate_subtitles=False,
+		target_lang_name="",
 	):
 		source = self._build_online_video_source(url)
 		self._run_video_analysis(
@@ -524,6 +714,9 @@ class VideoMixin:
 			manual_duration_sec=manual_duration_sec,
 			series_name=series_name,
 			resume_state=resume_state,
+			srt_type=srt_type,
+			translate_subtitles=translate_subtitles,
+			target_lang_name=target_lang_name,
 		)
 
 	def _build_online_video_source(self, url):
@@ -576,7 +769,10 @@ class VideoMixin:
 			descs = (
 				parsed
 				if isinstance(parsed, list)
-				else parsed.get("descriptions", parsed.get("descriptions_list", []))
+				else parsed.get(
+					"descriptions",
+					parsed.get("descriptions_list", parsed.get("subtitles", parsed.get("captions", []))),
+				)
 			)
 		except Exception:
 			return found
@@ -607,10 +803,21 @@ class VideoMixin:
 		manual_duration_sec=None,
 		series_name=None,
 		resume_state=None,
+		srt_type="ad",
+		translate_subtitles=False,
+		target_lang_name="",
 	):
 		log.info(
-			f"Video analysis started: srt={is_srt_mode}, source={getattr(source, 'log_label', source.__class__.__name__)}",
+			f"Video analysis started: srt={is_srt_mode}, type={srt_type}, source={getattr(source, 'log_label', source.__class__.__name__)}",
 		)
+		self._video_task_running = True
+		self._video_abort = False
+		self._active_video_prog_dlg = prog_dlg
+		mode_prefix = f"srt_{srt_type}" if (is_srt_mode and srt_type != "ad") else is_srt_mode
+		v_key = video_progress_key(source, mode_prefix)
+		if not resume_state:
+			resume_state = self._maybe_resume_video(source, mode_prefix)
+
 		intervals = []
 		master_data_list = []
 		final_res_string = ""
@@ -621,14 +828,26 @@ class VideoMixin:
 			resume_seg_idx = resume_state.get("seg_idx", 0)
 			intervals = list(resume_state.get("intervals", []))
 			master_data_list = list(resume_state.get("master_data_list", []))
+			final_res_string = resume_state.get("final_res_string", "")
 			full_srt_character_context = resume_state.get("full_srt_character_context", "")
 			global_character_context = resume_state.get("global_character_context", "")
-		srt_disclaimer = _(
-			# Translators: Disclaimer added at the beginning of AI-generated SRT files.
-			"Disclaimer: This audio description was generated by AI. Some details, including character identities or events, may not be entirely accurate.",
-		)
+			srt_type = resume_state.get("srt_type", srt_type)
+			translate_subtitles = resume_state.get("translate_subtitles", translate_subtitles)
+			target_lang_name = resume_state.get("target_lang_name", target_lang_name)
+		if srt_type == "subtitles":
+			srt_disclaimer = _(
+				# Translators: Disclaimer added at the beginning of AI-generated subtitle SRT files.
+				"Disclaimer: These subtitles were generated by AI. Some transcriptions or translations may contain inaccuracies.",
+			)
+		else:
+			srt_disclaimer = _(
+				# Translators: Disclaimer added at the beginning of AI-generated SRT files.
+				"Disclaimer: This audio description was generated by AI. Some details, including character identities or events, may not be entirely accurate.",
+			)
 
 		def abort_check():
+			if getattr(self, "_video_abort", False):
+				return True
 			if prog_dlg is not None:
 				try:
 					return prog_dlg.abort
@@ -741,6 +960,9 @@ class VideoMixin:
 					local_path = source.ensure_local(self, report, abort_check)
 					if prog_dlg and local_path:
 						prog_dlg.local_path = local_path
+						prog_dlg.is_temp_download = True
+						if hasattr(source, "keep_temp"):
+							source.keep_temp = True
 				return local_path
 
 			if not resume_state:
@@ -753,6 +975,8 @@ class VideoMixin:
 				file_uri = getattr(prog_dlg, "file_uri", None) if prog_dlg else None
 				current_key = getattr(prog_dlg, "current_key", None) if prog_dlg else None
 				local_path = getattr(prog_dlg, "local_path", None) if prog_dlg else None
+				if prog_dlg and local_path and hasattr(source, "keep_temp"):
+					source.keep_temp = True
 				duration_sec = None
 
 				uri_from_cache = False
@@ -764,12 +988,13 @@ class VideoMixin:
 						keys = GeminiHandler._get_api_keys(task="video")
 						source_path = getattr(source, "path", None)
 						if keys and source_path and os.path.isfile(source_path):
-							w_idx = GeminiHandler._working_key_idx % len(keys)
-							cached_uri, cached_dur = GeminiHandler._get_cached_video_uri(source_path, keys[w_idx])
+							cached_uri, cached_dur, cached_key = GeminiHandler.find_cached_video(
+								source_path, preferred_key=current_key, keys=keys
+							)
 							if cached_uri:
 								file_uri = cached_uri
 								duration_sec = cached_dur
-								current_key = keys[w_idx]
+								current_key = cached_key
 								uri_from_cache = True
 					if not file_uri:
 						local_path = get_compressed_local()
@@ -814,7 +1039,7 @@ class VideoMixin:
 
 				chars = []
 
-			if (not resume_state or recover_char_extract) and is_srt_mode:
+			if (not resume_state or recover_char_extract) and is_srt_mode and srt_type == "ad":
 				# Translators: Status message when the AI is analyzing the whole video to extract character names and appearances.
 				report(_("Extracting characters (First pass)..."))
 				char_template = get_prompt_text("video_character_extraction")
@@ -884,6 +1109,8 @@ class VideoMixin:
 							"full_srt_character_context": "",
 							"intervals": list(intervals),
 							"master_data_list": [],
+							"srt_type": srt_type,
+							"translate_subtitles": translate_subtitles,
 						}
 						wx.CallAfter(prog_dlg.show_try_again, char_err)
 						return
@@ -1051,20 +1278,29 @@ class VideoMixin:
 			if not resume_state:
 				master_data_list.clear()
 				prev_descriptions = ""
+				final_res_string = ""
 			described_names = set()
 			for chunk_res in master_data_list:
 				described_names |= self._scan_chunk_described_names(chunk_res, chars)
 			segment_success = True
-			final_res_string = ""
+
+			if resume_seg_idx > 0 and len(intervals) > 1:
+				report(
+					# Translators: Status message reporting resumption of an interrupted video analysis. {current} is the next segment to be processed and {total} is the total number of segments.
+					_("Resuming video analysis from segment {current} of {total}...").format(
+						current=resume_seg_idx + 1,
+						total=len(intervals),
+					),
+				)
 
 			for seg_idx in range(resume_seg_idx, len(intervals)):
 				start_sec, end_sec = intervals[seg_idx]
 				if abort_check():
 					return
 
-				needs_cooldown = (seg_idx > 0) or (seg_idx == 0 and is_srt_mode)
+				needs_cooldown = (seg_idx > 0) or (seg_idx == 0 and is_srt_mode and srt_type == "ad")
 				if needs_cooldown:
-					cooldown_seconds = 30 if (seg_idx == 0 and is_srt_mode) else 20
+					cooldown_seconds = 30 if (seg_idx == 0 and is_srt_mode and srt_type == "ad") else 20
 					# Translators: Status message shown when the add-on pauses briefly between API requests to prevent hitting server rate limits. {seconds} is the number of seconds.
 					cooldown_msg = _("Cooling down to prevent rate limits ({seconds} seconds)...").format(
 						seconds=cooldown_seconds,
@@ -1075,9 +1311,13 @@ class VideoMixin:
 							return
 						time.sleep(0.5)
 
-				video_template = get_prompt_text(
-					"video_audio_description" if is_srt_mode else "video_analysis",
-				)
+				if is_srt_mode:
+					if srt_type == "subtitles":
+						video_template = get_prompt_text("video_dialogue_subtitles")
+					else:
+						video_template = get_prompt_text("video_audio_description")
+				else:
+					video_template = get_prompt_text("video_analysis")
 
 				h_start, m_start, s_start = (
 					int(start_sec // 3600),
@@ -1100,7 +1340,18 @@ class VideoMixin:
 					[("start_str", f"{start_str} ({int(start_sec)} seconds)"), ("end_str", end_text)],
 				)
 
-				p = apply_prompt_template(video_template, [("response_lang", lang)])
+				if is_srt_mode and srt_type == "subtitles":
+					if translate_subtitles:
+						lang_to_use = target_lang_name or vision_config.get_lang_name("target_language")
+						lang_inst = f"Translate all spoken dialogue accurately into {lang_to_use}. Every subtitle 'text' entry MUST be translated into {lang_to_use}."
+					else:
+						lang_inst = "Transcribe all spoken dialogue in its original spoken language without translating."
+					p = apply_prompt_template(
+						video_template,
+						[("language_instruction", lang_inst), ("response_lang", lang)],
+					)
+				else:
+					p = apply_prompt_template(video_template, [("response_lang", lang)])
 
 				visible_lines = []
 				already_desc_names = []
@@ -1152,14 +1403,25 @@ class VideoMixin:
 				prompt_with_segment = f"{segment_instruction}\n\n{p}" if len(intervals) > 1 else p
 
 				if len(intervals) > 1:
-					# Translators: Status message reporting which segment of the video is currently being analyzed. {current} is the current segment number and {total} is the total segment count.
-					seg_msg = _("Analyzing video segment {current} of {total}...").format(
-						current=seg_idx + 1,
-						total=len(intervals),
-					)
+					if is_srt_mode and srt_type == "subtitles":
+						# Translators: Status message reporting which segment of subtitles is being generated.
+						seg_msg = _("Generating subtitles for segment {current} of {total}...").format(
+							current=seg_idx + 1,
+							total=len(intervals),
+						)
+					else:
+						# Translators: Status message reporting which segment of the video is currently being analyzed. {current} is the current segment number and {total} is the total segment count.
+						seg_msg = _("Analyzing video segment {current} of {total}...").format(
+							current=seg_idx + 1,
+							total=len(intervals),
+						)
 					report(seg_msg)
 				else:
-					report(_("Analyzing video..."))
+					if is_srt_mode and srt_type == "subtitles":
+						# Translators: Status message reporting that subtitles are being generated.
+						report(_("Generating subtitles..."))
+					else:
+						report(_("Analyzing video..."))
 
 				validator = (
 					(lambda r: self._is_segment_complete(r, start_sec, end_sec, duration_sec))
@@ -1196,20 +1458,37 @@ class VideoMixin:
 					report_err = (
 						ai_error_message(seg_res) if seg_res and is_ai_error(seg_res) else conn_failed_msg
 					)
-					if prog_dlg and is_server_busy_error(report_err):
-						prog_dlg.retry_state = {
-							"seg_idx": seg_idx,
-							"intervals": list(intervals),
-							"master_data_list": list(master_data_list),
-							"full_srt_character_context": full_srt_character_context,
-							"global_character_context": global_character_context,
-							"file_uri": file_uri,
-							"current_key": current_key,
-							"local_path": local_path,
-							"duration_sec": duration_sec,
-							"chars": chars,
-							"prev_descriptions": prev_descriptions,
-						}
+					src_path = getattr(source, "path", None)
+					rec_mtime = os.path.getmtime(src_path) if src_path and os.path.isfile(src_path) else None
+					retry_rec = {
+						"raw_id": getattr(source, "path", None) or getattr(source, "url", None),
+						"mtime": rec_mtime,
+						"is_srt_mode": is_srt_mode,
+						"srt_type": srt_type,
+						"translate_subtitles": translate_subtitles,
+						"target_lang_name": target_lang_name,
+						"seg_idx": seg_idx,
+						"intervals": list(intervals),
+						"master_data_list": list(master_data_list),
+						"final_res_string": final_res_string,
+						"full_srt_character_context": full_srt_character_context,
+						"global_character_context": global_character_context,
+						"file_uri": file_uri,
+						"current_key": current_key,
+						"local_path": local_path,
+						"duration_sec": duration_sec,
+						"chars": chars,
+						"prev_descriptions": prev_descriptions,
+						"series_name": series_name,
+						"timestamp": time.time(),
+					}
+					if v_key and len(intervals) > 1 and (master_data_list or final_res_string):
+						try:
+							VideoProgressStore.save(v_key, retry_rec)
+						except Exception as e:
+							log.warning(f"Failed to persist video retry state: {e}")
+					if prog_dlg:
+						prog_dlg.retry_state = retry_rec
 						wx.CallAfter(prog_dlg.show_try_again, report_err)
 						return
 					segment_success = False
@@ -1217,7 +1496,8 @@ class VideoMixin:
 
 				if is_srt_mode:
 					master_data_list.append(seg_res)
-					described_names |= self._scan_chunk_described_names(seg_res, chars)
+					if srt_type == "ad":
+						described_names |= self._scan_chunk_described_names(seg_res, chars)
 					prev_descriptions = ""
 					try:
 						clean_res = clean_json_fence(seg_res)
@@ -1225,7 +1505,13 @@ class VideoMixin:
 						descs = (
 							parsed
 							if isinstance(parsed, list)
-							else parsed.get("descriptions", parsed.get("descriptions_list", []))
+							else parsed.get(
+								"descriptions",
+								parsed.get(
+									"descriptions_list",
+									parsed.get("subtitles", parsed.get("captions", [])),
+								),
+							)
 						)
 						if descs:
 							cutoff_sec = max(0, end_sec - 120)
@@ -1257,6 +1543,33 @@ class VideoMixin:
 					else:
 						final_res_string = seg_res
 
+				if v_key and len(intervals) > 1:
+					try:
+						src_path = getattr(source, "path", None)
+						rec_mtime = os.path.getmtime(src_path) if src_path and os.path.isfile(src_path) else None
+						progress_record = {
+							"raw_id": getattr(source, "path", None) or getattr(source, "url", None),
+							"mtime": rec_mtime,
+							"is_srt_mode": is_srt_mode,
+							"srt_type": srt_type,
+							"translate_subtitles": translate_subtitles,
+							"target_lang_name": target_lang_name,
+							"intervals": list(intervals),
+							"master_data_list": list(master_data_list),
+							"final_res_string": final_res_string,
+							"chars": chars,
+							"full_srt_character_context": full_srt_character_context,
+							"global_character_context": global_character_context,
+							"prev_descriptions": prev_descriptions,
+							"duration_sec": duration_sec,
+							"series_name": series_name,
+							"seg_idx": seg_idx + 1,
+							"timestamp": time.time(),
+						}
+						VideoProgressStore.save(v_key, progress_record)
+					except Exception as e:
+						log.warning(f"Failed to save video segment progress: {e}")
+
 				if seg_idx + 1 < len(intervals):
 					# Translators: Status message shown when a video segment finishes processing and the system is moving to the next one. {current} is the completed segment number.
 					report(_("Segment {current} finished. Preparing next...").format(current=seg_idx + 1))
@@ -1268,6 +1581,11 @@ class VideoMixin:
 				return
 
 			if segment_success:
+				if v_key:
+					try:
+						VideoProgressStore.clear(v_key)
+					except Exception:
+						pass
 				if is_srt_mode:
 					combined_header = ""
 					if nvda_config.conf["VisionAssistant"].get("video_add_disclaimer", True):
@@ -1295,6 +1613,13 @@ class VideoMixin:
 					wx.CallAfter(setattr, self, "current_status", _("Idle"))
 				else:
 					attachments = [{"mime_type": "video/mp4", "file_uri": file_uri}] if file_uri else []
+
+					try:
+						import speech
+
+						speech.cancelSpeech()
+					except Exception:
+						pass
 
 					wx.CallAfter(
 						self._open_doc_chat_dialog,
@@ -1324,6 +1649,9 @@ class VideoMixin:
 		finally:
 			source.cleanup()
 			wx.CallAfter(setattr, self, "current_status", _("Idle"))
+			self._video_task_running = False
+			self._video_abort = False
+			self._active_video_prog_dlg = None
 
 	@scriptHandler.script(
 		description=_("Starts or stops local video recording of the screen."),

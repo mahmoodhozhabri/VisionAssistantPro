@@ -74,20 +74,19 @@ class VisionQADialog(wx.Dialog):
 				if role == "user":
 					# Translators: Format for displaying User message in a chat dialog
 					msg = _("\nYou: {text}\n").format(text=text)
-					self._add_nav_message(text, "user")
+					self._append_nav_msg(role, msg, text)
 				else:
 					disp = clean_markdown(text) if self.should_clean else text
 					# Translators: Format for displaying AI message in a chat dialog
 					msg = _("AI: {text}\n").format(text=disp)
 					display_text = disp
-					self._add_nav_message(disp, "model")
-				self.outputArea.AppendText(msg)
+					self._append_nav_msg(role, msg, disp)
 		else:
 			display_text = clean_markdown(initial_text) if self.should_clean else initial_text
 			if display_text:
+				# Translators: Format for displaying AI message in a chat dialog
 				init_msg = _("AI: {text}\n").format(text=display_text)
-				self.outputArea.AppendText(init_msg)
-				self._add_nav_message(display_text, "model")
+				self._append_nav_msg("model", init_msg, display_text)
 				if nvda_config.conf["VisionAssistant"]["copy_to_clipboard"] and not (
 					extra_info and extra_info.get("skip_init_copy")
 				):
@@ -244,28 +243,55 @@ class VisionQADialog(wx.Dialog):
 				return
 		event.Skip()
 
-	def _add_nav_message(self, text, role="model"):
+	def _append_nav_msg(self, role, msg, text):
+		start_pos = self.outputArea.GetLastPosition() if hasattr(self.outputArea, "GetLastPosition") else 0
+		self.outputArea.AppendText(msg)
+		end_pos = self.outputArea.GetLastPosition() if hasattr(self.outputArea, "GetLastPosition") else start_pos
+		caret_pos = start_pos
+		try:
+			for p in range(start_pos, end_pos):
+				if self.outputArea.GetRange(p, p + 1) not in ("\r", "\n"):
+					caret_pos = p
+					break
+		except Exception:
+			caret_pos = start_pos
+		self._add_nav_message(text, role, caret_pos)
+
+	def _add_nav_message(self, text, role="model", pos=0):
 		if not text:
 			return
-		self._nav_messages.append((role, text))
+		self._nav_messages.append((role, text, pos))
 		self._nav_index = len(self._nav_messages) - 1
 
 	def _read_prev_message(self):
 		if not self._nav_messages:
 			return
-		if self._nav_index > 0:
+		if self._nav_index < 0:
+			self._nav_index = len(self._nav_messages) - 1
+		elif self._nav_index > 0:
 			self._nav_index -= 1
 		self._speak_nav_message(self._nav_index)
 
 	def _read_next_message(self):
 		if not self._nav_messages:
 			return
-		if self._nav_index < len(self._nav_messages) - 1:
+		if self._nav_index < 0:
+			self._nav_index = 0
+		elif self._nav_index < len(self._nav_messages) - 1:
 			self._nav_index += 1
 		self._speak_nav_message(self._nav_index)
 
 	def _speak_nav_message(self, index):
-		role, text = self._nav_messages[index]
+		item = self._nav_messages[index]
+		role = item[0]
+		text = item[1]
+		pos = item[2] if len(item) > 2 else 0
+		if hasattr(self, "outputArea") and self.outputArea:
+			try:
+				self.outputArea.SetInsertionPoint(pos)
+				self.outputArea.ShowPosition(pos)
+			except Exception:
+				pass
 		if role == "user":
 			prefix = _("\nYou: {text}\n").format(text="").strip()
 		else:
@@ -286,7 +312,8 @@ class VisionQADialog(wx.Dialog):
 	def _copy_current_message(self):
 		if not self._nav_messages or self._nav_index < 0:
 			return
-		_role, text = self._nav_messages[self._nav_index]
+		item = self._nav_messages[self._nav_index]
+		text = item[1]
 		if text:
 			api.copyToClip(text)
 			# Translators: Announced when the currently selected chat message is copied to the clipboard.
@@ -298,9 +325,9 @@ class VisionQADialog(wx.Dialog):
 		question = self.inputArea.Value
 		if not (question.strip() or self.attached_files):
 			return
+		# Translators: Format for displaying User message in a chat dialog
 		user_msg = _("\nYou: {text}\n").format(text=question)
-		self.outputArea.AppendText(user_msg)
-		self._add_nav_message(question, "user")
+		self._append_nav_msg("user", user_msg, question)
 		self.inputArea.Clear()
 		# Translators: Message shown while processing in a chat dialog
 		msg = _("Thinking...")
@@ -401,9 +428,9 @@ class VisionQADialog(wx.Dialog):
 			self.raw_content = raw_text
 			self.viewBtn.Enable(True)
 			self.saveContentBtn.Enable(True)
+		# Translators: Format for displaying AI message in a chat dialog
 		ai_msg = _("AI: {text}\n").format(text=display_text)
-		self.outputArea.AppendText(ai_msg)
-		self._add_nav_message(display_text, "model")
+		self._append_nav_msg("model", ai_msg, display_text)
 		self.saveBtn.Enable(True)
 		if nvda_config.conf["VisionAssistant"]["copy_to_clipboard"]:
 			api.copyToClip(raw_text if raw_text else display_text)

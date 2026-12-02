@@ -1,6 +1,6 @@
 # Documentation de Vision Assistant Pro
 
-<!-- DOWNLOAD_COUNT_START --> Total des téléchargements : 75 681 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,051 <!-- DOWNLOAD_COUNT_END -->
 
 **Vision Assistant Pro** est un assistant IA multimodal et avancé pour NVDA. Il exploite des moteurs d'IA de classe mondiale pour fournir une lecture d'écran intelligente, de la traduction, de la dictée vocale et de l'analyse de documents.
 
@@ -8,7 +8,9 @@ _Cet add-on a été publié pour la communauté en l'honneur de la Journée inte
 
 ## 1. Configuration et installation
 
-Allez dans **Menu NVDA > Préférences > Paramètres > Vision Assistant Pro**. La boîte de dialogue des paramètres est organisée en 9 onglets accessibles : **Connexion**, **Assistant en direct**, **Comportement de l'IA**, **Langues de traduction**, **Lecteur de documents**, **Vidéo**, **CAPTCHA**, **Prompts** (Invites) et **Avancé**.
+Lors de l'installation de Vision Assistant Pro pour la première fois sans clés API configurées, une boîte de dialogue accessible **Bienvenue et démarrage rapide** vous accueille automatiquement lors de votre premier lancement après le redémarrage de NVDA. Elle présente la couche de commandes (`NVDA + Shift + V`) et vous permet de créer une clé API Gemini gratuite en un seul clic, d'ouvrir les paramètres ou de consulter l'aide sur les raccourcis.
+
+Pour configurer les paramètres ultérieurement, accédez à **Menu NVDA > Préférences > Paramètres > Vision Assistant Pro**. La boîte de dialogue des paramètres est organisée en 9 onglets accessibles : **Connexion**, **Assistant en direct**, **Comportement de l'IA**, **Langues de traduction**, **Lecteur de documents**, **Vidéo**, **CAPTCHA**, **Prompts** (Invites) et **Avancé**.
 
 ### 1.1 Onglet Connexion
 
@@ -16,7 +18,7 @@ Allez dans **Menu NVDA > Préférences > Paramètres > Vision Assistant Pro**. L
 - **Clé API :** Saisissez une ou plusieurs clés API (séparées par des virgules ou des retours à la ligne) pour une rotation automatique.
 - **Récupérer les modèles :** Appuyez sur ce bouton après avoir saisi votre clé API pour télécharger la dernière liste des modèles disponibles auprès du fournisseur.
 - **Modèle d'IA :** Sélectionnez le modèle principal utilisé pour le chat général et l'analyse.
-- **Routage de modèle avancé (spécifique aux tâches) :** Sélectionnez éventuellement des modèles dédiés à partir de listes déroulantes pour les tâches d'OCR, de STT (reconnaissance vocale), de TTS (synthèse vocale), d'opérateur d'IA, de vidéo et d'assistant en direct. Pour Gemini, les modèles sont catégorisés dynamiquement par capacité sans encombrement.
+- **Routage de modèle avancé (spécifique aux tâches) :** Sélectionnez éventuellement des modèles dédiés à partir de listes déroulantes pour les tâches d'OCR, de STT, de TTS, d'opérateur d'IA, de vidéo et d'assistant en direct. Pour Gemini, les modèles sont catégorisés dynamiquement par capacité sans encombrement.
 - **Paramètres du fournisseur personnalisé :** Configurez des points de terminaison locaux ou personnalisés. Comprend l'option **Configurer l'IA locale** (configuration en un clic pour Ollama, LM Studio, Jan.ai ou KoboldCPP) et **Configuration avancée du point de terminaison**.
 - **Configuration du proxy :** Prise en charge complète du tunneling et de la redirection de points de terminaison dans l'ensemble de l'add-on (y compris l'assistant en direct, l'observateur ambiant et la synthèse vocale). Saisissez votre **URL de proxy** et sélectionnez votre **Mode de proxy** :
   - **Détection automatique :** Détecte automatiquement si l'URL est un proxy direct ou un proxy inverse.
@@ -32,6 +34,10 @@ Allez dans **Menu NVDA > Préférences > Paramètres > Vision Assistant Pro**. L
 - **Assistant en direct : Sortie directe (sans fenêtre) :** Démarrez l'assistant en direct sans sa fenêtre de conversation ; ouvrez-la ultérieurement avec la touche de rappel du dernier résultat (`Espace`).
 - **Fonction Pousser pour parler (Push to Talk) :** Active ou désactive le mode « Pousser pour parler ». Lorsqu'il est activé, votre microphone n'envoie de l'audio que lorsque vous maintenez la touche assignée enfoncée.
 - **Touche Pousser pour parler :** Appuyez sur les touches pour enregistrer le raccourci (par exemple `F12` ou `Ctrl+F12`) — vous pouvez même assigner un modificateur seul comme `Ctrl Gauche`. Maintenez la touche enfoncée pour parler et relâchez-la pour terminer ; un bref signal sonore confirme chaque pression et relâchement.
+- **Mode de dictée en direct :** Choisissez entre **Basculement** (appuyez sur le raccourci pour démarrer, appuyez à nouveau pour arrêter et saisir le texte) et **Pousser pour parler** (maintenez enfoncé pour enregistrer, relâchez pour transcrire et saisir le texte).
+- **Touche de dictée en direct :** Enregistrez une touche de raccourci dédiée facultative pour la dictée en direct.
+- **Activer la caméra du téléphone (Wi-Fi) :** Utilisez votre smartphone comme caméra sans fil pour l'assistant en direct et l'observateur ambiant via le Wi-Fi local sans installer d'applications supplémentaires. Affiche un lien direct à ouvrir dans le navigateur de votre téléphone, avec des options pour copier le lien ou exporter le certificat.
+- **Atténuation audio (Observateur ambiant) :** Atténue automatiquement le son des applications en arrière-plan pendant que le modèle parle en modes Traducteur ou Veilleur d'écran, et rétablit en douceur le volume d'origine une fois terminé.
 
 Remarque : Cet onglet n'apparaît que lorsque **Google Gemini** (ou un fournisseur personnalisé compatible Gemini) est votre fournisseur actif.
 
@@ -44,6 +50,7 @@ Remarque : Cet onglet n'apparaît que lorsque **Google Gemini** (ou un fournisse
 - **Langue source :** Sélectionnez votre langue d'entrée par défaut.
 - **Langue cible :** Sélectionnez votre principale langue de traduction cible.
 - **Langue de réponse de l'IA :** Sélectionnez la langue pour les réponses générales de l'IA.
+- **Langue de dictée :** Sélectionnez la langue pour la dictée vocale indépendamment de votre langue source de traduction.
 - **Inversion intelligente :** Inverse automatiquement les langues source et cible en fonction de l'entrée détectée.
 
 ### 1.5 Onglet Lecteur de documents
@@ -146,7 +153,7 @@ Pour éviter les conflits de touches, cet module complémentaire utilise une **c
 
 Les fenêtres de discussion et la boîte de dialogue de l'historique fonctionnent avec toutes les fonctionnalités, ce qui vous permet de consulter vos conversations et de reprendre exactement là où vous vous étiez arrêté.
 
-### 4.1 Raccourcis de la fenêtre de discussion
+### 3.1 Raccourcis de la fenêtre de discussion
 
 Lorsqu'une fenêtre de discussion est ouverte (discussion directe, discussion sur un document, raffinement et similaires), vous pouvez parcourir la conversation avec :
 
@@ -154,7 +161,7 @@ Lorsqu'une fenêtre de discussion est ouverte (discussion directe, discussion su
 - **Alt + Flèche Haut :** Lire le message précédent.
 - **Alt + C :** Copier le message actuel.
 
-### 4.2 Historique (Control + H)
+### 3.2 Historique (Control + H)
 
 Appuyez sur **Control + H** dans la couche de commandes pour ouvrir la boîte de dialogue **Historique** contenant vos discussions et documents passés, filtrables par type (Tous / Discussions / Documents). Ouvrez une discussion pour poursuivre la conversation — y compris ses fichiers joints, qui sont rattachés automatiquement — ou ouvrez un document pour continuer la lecture. Appuyez sur **Suppr** sur n'importe quel élément pour le supprimer, ou sur **Tout effacer** pour vider la liste. Pour les documents, la touche Suppr demande si vous souhaitez supprimer uniquement l'entrée de l'historique ou également effacer le texte OCR mis en cache pour ce document afin que la prochaine ouverture le réexamine entièrement, avec une option **Ne plus demander** pour mémoriser votre choix.
 
@@ -166,14 +173,14 @@ L'**Opérateur IA** transforme Vision Assistant Pro d'un lecteur passif en un as
 
 Le plus grand avantage ? Il fonctionne parfaitement dans des logiciels complètement inaccessibles. Si vous êtes bloqué dans une application personnalisée, un bureau à distance ou un site Web où votre lecteur d'écran devient totalement silencieux, l'opérateur ne s'en soucie pas. Parce qu'il « voit » l'écran visuellement, il peut trouver, lire et interagir avec des éléments qui ne possèdent aucune étiquette d'accessibilité.
 
-### 5.1 Comment ça fonctionne
+### 4.1 Comment ça fonctionne
 
 1. Appuyez sur **NVDA + Shift + V**, puis sur **Shift + A** (ou utilisez le raccourci direct) pour ouvrir la boîte de dialogue de l'Opérateur IA.
 2. Saisissez ce que vous souhaitez faire en langage clair (par exemple, « Cliquer sur le bouton Enregistrer », « Que dit le message d'erreur ? » ou « Renommer le fichier en final.pdf »).
 3. L'IA analysera votre écran, identifiera les éléments pertinents et exécutera l'action ou fournira la réponse. Si une tâche nécessite plusieurs étapes, l'opérateur continuera à travailler jusqu'à ce qu'elle soit terminée.
 4. Appuyez à nouveau sur **Shift + A** à tout moment pour interrompre instantanément une opération en cours.
 
-### 5.2 Actions prises en charge
+### 4.2 Actions prises en charge
 
 L'opérateur comprend un large éventail de commandes :
 
@@ -187,13 +194,13 @@ L'opérateur comprend un large éventail de commandes :
 - **Appuyer sur une touche** : « Appuyer sur Entrée », « Appuyer sur Tab », « Appuyer sur Échap »
 - **Tâches en plusieurs étapes** : « Ouvrir l'Explorateur de fichiers, trouver le rapport et le renommer en final.pdf »
 
-### 5.3 Remarques importantes
+### 4.3 Remarques importantes
 
 - **⚠️ Avertissement sur l'utilisation de l'API** : Comme l'opérateur a besoin de « voir » exactement ce qui se passe à l'écran, il envoie une capture d'écran haute résolution à chaque étape. Une utilisation fréquente consommera votre quota d'API beaucoup plus rapidement que les fonctionnalités textuelles standard.
 - **Applications administrateur** : Si NVDA ne s'exécute pas avec les privilèges d'administrateur, l'opérateur peut ne pas être en mesure d'interagir avec les fenêtres nécessitant des permissions élevées. Il s'agit d'une limitation de sécurité de Windows et non d'un bug du module complémentaire.
 - **Bonnes pratiques** : Pour de meilleurs résultats, donnez des commandes claires et spécifiques. « Cliquer sur le bouton bleu Soumettre au bas du formulaire » fonctionnera presque toujours mieux que simplement « Cliquer sur le bouton ».
 
-### 5.4 Opérateur en direct (Control+A)
+### 4.4 Opérateur en direct (Control+A)
 
 L'Opérateur en direct permet à l'Assistant en direct d'exécuter ce que vous demandez sur votre ordinateur pendant que vous lui parlez, y compris dans des applications que votre lecteur d'écran ne peut pas lire.
 _(Remarque : Cette fonctionnalité est exclusive à Google Gemini et aux fournisseurs personnalisés compatibles avec Gemini)._
@@ -205,13 +212,13 @@ _(Remarque : Cette fonctionnalité est exclusive à Google Gemini et aux fournis
 - **Arrêt :** Appuyez sur **Arrêter l'action de l'opérateur** dans la fenêtre de l'Assistant en direct pour annuler la tâche en cours.
 - **Paramètres :** Les instructions propres à l'opérateur peuvent être modifiées dans le gestionnaire de contextes (section **En direct**, **Instruction de l'opérateur en direct**). Le commutateur **Sortie directe en direct (sans fenêtre)** est également disponible dans les paramètres rapides.
 
-## 6. Analyse vidéo et audiodescription
+## 6. Analyse vidéo, audiodescription et sous-titres de dialogues
 
-> **Remarque :** Les fonctionnalités d'analyse vidéo et d'audiodescription sont exclusivement alimentées par le fournisseur **Google Gemini**. Assurez-vous que votre fournisseur actif dans les paramètres de l'add-on est défini sur Google Gemini.
+> **Remarque :** Les fonctionnalités d'analyse vidéo, d'audiodescription et de sous-titres de dialogues sont exclusivement alimentées par le fournisseur **Google Gemini**. Assurez-vous que votre fournisseur actif dans les paramètres de l'add-on est défini sur Google Gemini.
 
-Vision Assistant Pro introduit de puissantes capacités de traitement vidéo conçues spécifiquement pour les utilisateurs non-voyants. Il peut analyser à la fois les vidéos en ligne et les enregistrements d'écran locaux pour fournir des descriptions visuelles extrêmement détaillées et générer des scripts d'audiodescription professionnels (au format SRT).
+Vision Assistant Pro introduit de puissantes capacités de traitement vidéo conçues spécifiquement pour les utilisateurs non-voyants. Il peut analyser à la fois les vidéos en ligne et les enregistrements d'écran locaux pour fournir des descriptions visuelles extrêmement détaillées, générer des sous-titres de dialogues parlés et créer des scripts d'audiodescription professionnels (SRT).
 
-### 6.1 Enregistrement d'écran local (Control + V)
+### 5.1 Enregistrement d'écran local (Control + V)
 
 Si vous rencontrez une vidéo muette, une animation ou un didacticiel sur votre écran, vous pouvez l'capturer directement :
 
@@ -220,29 +227,38 @@ Si vous rencontrez une vidéo muette, une animation ou un didacticiel sur votre 
 3. Appuyez de nouveau sur **Control + V** pour arrêter l'enregistrement.
 4. L'IA analysera ensuite le segment vidéo enregistré et fournira une description très détaillée de la scène, des personnages et des actions.
 
-### 6.2 Analyse vidéo (Shift + V)
+### 5.2 Analyse vidéo (Shift + V)
 
 Vous pouvez analyser à la fois des fichiers vidéo locaux et des vidéos en ligne. Sélectionnez simplement un fichier vidéo local dans l'Explorateur Windows, ou copiez un lien de vidéo en ligne dans votre presse-papiers. Vous pouvez également appuyer sur **Shift + V** n'importe où (par exemple à l'intérieur d'un lecteur multimédia) pour ouvrir une boîte de dialogue dans laquelle vous pouvez parcourir pour trouver un fichier vidéo ou coller une URL manuellement.
 
 - **Plateformes en ligne prises en charge :** YouTube, Instagram, TikTok et Twitter (X).
 - L'IA détectera automatiquement le fichier local ou l'URL, traitera la vidéo et fournira une description visuelle complète ainsi qu'un résumé audio.
-- **Mise en cache des fichiers vidéo pendant 48 heures** : Les vidéos téléchargées sur Gemini sont désormais mises en cache pendant 48 heures ! Vous pouvez régénérer les sorties SRT ou MP3 pour la même vidéo sans la retélécharger — même après avoir redémarré NVDA. Le cache prend en compte les clés et est automatiquement invalidé lorsque votre clé API change.
+- **Mise en cache des fichiers vidéo pendant 48 heures :** Les vidéos téléchargées sur Gemini sont mises en cache pendant 48 heures ! Vous pouvez régénérer les sorties SRT ou MP3 pour la même vidéo sans la retélécharger — même après avoir redémarré NVDA. Le cache prend en compte les clés et est automatiquement invalidé lorsque votre clé API change.
 
-### 6.3 Génération d'audiodescription (SRT)
+### 5.3 Génération d'audiodescription (SRT)
 
 Pour une expérience plus structurée, l'add-on peut générer des scripts d'audiodescription professionnels au format standard SubRip (SRT).
 
 - **Gestion intelligente des silences :** L'IA écoute la piste audio et ancre spécifiquement ses descriptions visuelles sur les pauses naturelles et les silences afin de minimiser intelligemment le chevauchement avec les dialogues.
-- **Suivi des personnages :** Le moteur effectue une passe préliminaire pour extraire les différents personnages en fonction de leurs traits faciaux immuables. Il construit un dictionnaire global pour suivre et étiqueter avec précision les personnages à travers différentes scènes sans confusion. Il suit également la **première apparition** de chaque personnage, décrivant son apparence physique une seule fois (au moment où il apparaît pour la première fois) et n'utilisant les noms établis que dans les scènes ultérieures pour garder la narration fraîche et naturelle.
+- **Suivi des personnages :** Le moteur effectue une passe préliminaire pour extraire les différents personnages en fonction de leurs traits faciaux immuables. Il construit un dictionnaire global pour suivre et étiqueter avec précision les personnages à travers différentes scènes sans confusion. Il suit également la **première apparition** de chaque personnage, décrivant son apparence physique une seule fois — au moment où il apparaît pour la première fois — et n'utilisant les noms établis que dans les scènes ultérieures pour garder la narration fraîche et naturelle.
 - **OCR de texte textuel :** Tout texte apparaissant à l'écran (panneaux, téléphones, génériques) est strictement retranscrit mot pour mot.
 - **Mode d'emploi :** Pour écouter le sous-titre généré, placez simplement le fichier `.srt` dans le même dossier que votre fichier vidéo et donnez-lui exactement le même nom. Ensuite, configurez votre lecteur multimédia (par exemple, VLC ou PotPlayer) pour acheminer le texte des sous-titres directement vers votre lecteur d'écran ou votre moteur TTS pendant la lecture.
 - **Expérience de sauvegarde améliorée :** Lors de l'enregistrement de fichiers SRT ou MP3, la boîte de dialogue de fichier s'ouvre désormais par défaut dans le dossier de la vidéo source, que vous ayez ouvert la vidéo via la boîte de dialogue de fichier ou via Shift+V depuis l'Explorateur.
 
-### 6.4 Narration audio synchronisée (Exportation MP3)
+### 6.4 Génération de sous-titres de dialogues (SRT)
+
+Si vous souhaitez simplement suivre les propos tenus sans descriptions visuelles de la scène, vous pouvez générer des sous-titres de dialogues propres au format standard SRT :
+
+- **Transcription de la parole :** L'IA se concentre uniquement sur ce qui est prononcé, capturant les conversations et les dialogues dans l'ensemble de la vidéo avec un minutage naturel, phrase par phrase.
+- **Traduction des sous-titres :** Lors de la génération des sous-titres, cochez **Traduire les sous-titres** et sélectionnez votre langue pour traduire automatiquement les dialogues étrangers dans votre langue préférée.
+- **Nom de correspondance automatique :** La boîte de dialogue de sauvegarde suggère automatiquement exactement le même nom et le même dossier que votre vidéo d'origine, de sorte que les lecteurs multimédias tels que VLC ou PotPlayer détectent immédiatement la piste de sous-titres lorsque vous ouvrez la vidéo.
+- **Instructions personnalisables :** Vous pouvez ajuster la façon dont les sous-titres sont formatés ou formulés dans le Gestionnaire de suggestions (sous l'onglet **Prompts** des Paramètres), dans la section **Vidéo**, sous **Génération de sous-titres de dialogues (SRT)**.
+
+### 6.5 Narration audio synchronisée (Export MP3)
 
 Au-delà de la simple création de fichiers SRT textuels, l'add-on fonctionne comme un outil de production d'audiodescription complet en synthétisant les descriptions en parole et en les mixant avec la vidéo. Vous pouvez désormais choisir **Gemini Live TTS** comme moteur vocal, qui utilise l'API Gemini Live pour générer une narration vocale extrêmement réaliste et illimitée. Lors de la génération d'un MP3 pour des fichiers vidéo locaux, vous disposez de plusieurs modes de mixage :
 
-- **AD Standard (Mixage vocal) :** La narration est superposée directement par-dessus l'audio de la vidéo. Il vous sera demandé si vous souhaitez appliquer une **atténuation audio** (Audio Ducking, qui réduit le volume de l'arrière-plan pendant les descriptions) pour garantir la clarté de la narration. You will be prompted if you want to apply **Audio Ducking** (lowering the background volume during descriptions) to ensure the narration is clear.
+- **AD Standard (Mixage vocal) :** La narration est superposée directement par-dessus l'audio de la vidéo. Il vous sera demandé si vous souhaitez appliquer une **atténuation audio** (réduction du volume de l'arrière-plan pendant les descriptions) pour garantir la clarté de la narration. You will be prompted if you want to apply **Audio Ducking** (lowering the background volume during descriptions) to ensure the narration is clear.
 - **AD Étendue (Pause audio) :** Le moteur met en pause l'audio de la vidéo d'origine pendant les descriptions, garantissant que vous ne manquiez pas un seul mot du dialogue original ou de la narration de l'IA. La détection des silences utilise désormais le modèle neuronal **Silero VAD** (téléchargé automatiquement lors de la première utilisation, tout comme ffmpeg et eSpeak) pour un minutage précis des silences, faisant la distinction entre les pauses de dialogue naturelles et la musique ou le bruit de fond.
 - **Vidéos YouTube :** Pour les sources YouTube (qui ne sont pas téléchargées localement), l'exportation MP3 contiendra strictement la piste vocale IA synchronisée sans l'audio vidéo de fond.
 
@@ -256,7 +272,7 @@ L'transcripteur audio a été entièrement reconstruit pour prendre en charge à
 
 ## 8. Lecteur de documents et d'images avancé
 
-Le **Lecteur de documents** transforme vos documents en texte propre et lisible — vous permettant ainsi de lire, traduire et écouter n'importe quoi, d'un livre numérisé à une pile de photos. Il prend en charge les PDF multipages, les images complexes, les formats iPhone HEIC, ainsi que les fichiers texte brut (`.txt`) et HTML (`.html`, `.htm`), qui s'ouvrent instantanément sans traitement par IA ni ROC (OCR). Sélectionnez plusieurs fichiers à la fois pour qu'ils soient fusionnés en un seul document continu dans l'ordre des pages. Trois moteurs de ROC sont disponibles — **Chrome (Rapide)**, **IA (Avancé)** pour une préservation supérieure de la mise en page, et **Aucun (Extraire la couche de texte)** pour les PDF interrogeables —, sélectionnables dans Paramètres → Lecteur de documents.
+Le **Lecteur de documents** transforme vos documents en texte propre et lisible — vous permettant ainsi de lire, traduire et écouter n'importe quoi, d'un livre numérisé à une pile de photos. Il prend en charge les PDF multipages, les images complexes, les formats iPhone HEIC, ainsi que les fichiers texte brut (`.txt`) et HTML (`.html`, `.htm`), qui s'ouvrent instantanément sans traitement par IA ni ROC. Sélectionnez plusieurs fichiers à la fois pour qu'ils soient fusionnés en un seul document continu dans l'ordre des pages. Trois moteurs de ROC sont disponibles — **Chrome (Rapide)**, **IA (Avancé)** pour une préservation supérieure de la mise en page, et **Aucun (Extraire la couche de texte)** pour les PDF interrogeables —, sélectionnables dans Paramètres → Lecteur de documents.
 
 ### Comment ça marche
 
@@ -266,15 +282,15 @@ Le **Lecteur de documents** transforme vos documents en texte propre et lisible 
 4. L'extraction de texte démarre en arrière-plan par lots. Vous pouvez fermer la fenêtre à tout moment et continuer plus tard — rien n'est perdu.
 5. Une fois les pages prêtes, lisez-les dans la visionneuse : naviguez entre les pages, accédez à n'importe quelle page, posez des questions à l'IA, enregistrez le texte ou générez une narration audio.
 
-### 8.1 Traitement par lots et reprise
+### 7.1 Traitement par lots et reprise
 
 Vous n'avez pas besoin de lire un document massif d'un seul coup. Choisissez une plage de pages (par ex., `1-20`) ou conservez les valeurs par défaut pour tout traiter, et l'IA extrait toutes les pages en arrière-plan. Si NVDA plante ou si vous interrompez l'analyse, l'add-on mémorise votre progression et propose de **Reprendre** exactement là où vous vous étiez arrêté — même après un redémarrage. Les documents terminés sont également mis en cache, de sorte que leur réouverture (depuis les Documents récents ou via **D**) charge le texte instantanément sans réexécuter la ROC, sauf si les fichiers sources ont changé.
 
-### 8.2 Action de fichier intelligente
+### 7.2 Action de fichier intelligente
 
 Vous n'avez pas toujours besoin d'ouvrir le document au préalable. Dans l'Explorateur de fichiers de Windows, sélectionnez simplement un PDF, une image ou un fichier texte/HTML et appuyez sur **D** (Lecteur de documents) — ou sélectionnez un PDF ou une image et appuyez sur **F** (Action de fichier intelligente) — dans la couche de commandes. L'add-on contourne instantanément la boîte de dialogue de fichier et commence à traiter le fichier sélectionné. La sélection de plusieurs fichiers à la fois les traite ensemble comme un seul document.
 
-### 8.3 Contrôles et raccourcis de la visionneuse de documents
+### 7.3 Contrôles et raccourcis de la visionneuse de documents
 
 Lorsque la fenêtre du lecteur de documents est ouverte, vous pouvez utiliser les éléments suivants :
 
@@ -282,9 +298,11 @@ Lorsque la fenêtre du lecteur de documents est ouverte, vous pouvez utiliser le
 
 - **Ctrl + PageSuivante / Ctrl + PagePrécédente :** Passer à la page suivante / précédente.
 - **Flèche Bas / Haut :** Lorsque votre curseur atteint la dernière ligne d'une page, appuyez sur **Bas** pour passer à la page suivante ; appuyez sur **Haut** en haut d'une page pour revenir à la précédente.
+- **Alt + P :** **Écouter avec Gemini Live** / Pause / Reprendre la lecture audio en continu en temps réel. Tourne les pages automatiquement et silencieusement en synchronisation avec l'audio.
+- **Alt + X :** Arrêter la lecture audio en direct.
 - **Alt + A :** Ouvrir une boîte de dialogue de chat pour poser des questions sur le document.
 - **Alt + R :** Forcer une **Ré-analyse avec l'IA** en utilisant votre fournisseur actif.
-- **Alt + G :** Générer et enregistrer un fichier audio de haute qualité (WAV/MP3). _(Masqué si le fournisseur ne prend pas en charge la synthèse vocale)._
+- **Alt + G :** Générer et enregistrer un fichier audio (WAV/MP3). Propose des options pour la page active, toutes les pages ou une plage de pages personnalisée (les documents d'une seule page s'enregistrent directement). _(Masqué si le fournisseur ne prend pas en charge la synthèse vocale)._
 - **Alt + S / Ctrl + S :** Enregistrer le texte extrait sous forme de fichier TXT ou HTML.
 
 #### Boutons et contrôles
@@ -292,27 +310,28 @@ Lorsque la fenêtre du lecteur de documents est ouverte, vous pouvez utiliser le
 - **Aller à :** Choisir n'importe quelle page dans le sélecteur de pages.
 - **Afficher mis en forme :** Voir l'ensemble du document combiné sous forme de texte mis en forme.
 - **Réessayer les pages échouées :** Réessayer uniquement les lots qui ont échoué en raison d'une erreur temporaire du serveur (par ex., forte demande). Ce bouton apparaît automatiquement si nécessaire.
+- **Écouter avec Gemini Live / Pause / Reprendre / Arrêter :** Lecture en continu d'un livre audio en temps réel. Si vous modifiez votre périphérique de sortie audio dans les Paramètres rapides ou les Paramètres pendant la lecture ou la pause, la lecture est redirigée vers le nouveau périphérique à la volée.
 - **Voix TTS / Moteur TTS :** Choisir la voix, et sur Gemini, choisir entre **TTS standard** et le streaming **Gemini Live**.
 - **Précédent / Suivant :** Naviguer entre les pages (identique aux raccourcis Ctrl+PagePrécédente/Suivante).
 
-### 8.4 Documents récents (D)
+### 7.4 Documents récents (D)
 
-**Documents récents dans le lecteur** : Appuyer sur **D** dans la couche de commandes affiche désormais en premier vos documents récemment lus. Choisissez-en un pour reprendre à la page où vous étiez — même une fois l'OCR terminée — ou appuyez sur **Ouvrir un fichier...** (`Ctrl + O`) pour parcourir normalement.
+Appuyer sur **D** dans la couche de commandes affiche en premier vos documents récemment lus. Choisissez-en un pour reprendre à la page où vous étiez — même une fois l'OCR terminée — ou appuyez sur **Ouvrir un fichier...** (`Ctrl + O`) pour parcourir un fichier normalement. Vous pouvez également appuyer sur **F2** (ou cliquer sur **Renommer**) sur n'importe quel document de la liste pour lui donner un titre personnalisé.
 
 ## 9. Étiquetage sémantique par IA et Explorateur d'interface (UI Explorer)
 
 Bloqué dans une application remplie de « bouton sans étiquette » partout ? Le moteur d'étiquetage sémantique par IA résout ce problème définitivement.
 
-### 9.1 Étiquetage d'objet permanent (L)
+### 8.1 Étiquetage d'objet permanent (L)
 
 Placez le focus de votre lecteur d'écran sur un graphique ou un bouton sans étiquette et appuyez sur **L** dans la couche de commandes (Command Layer). L'IA analysera visuellement le bouton, déterminera sa fonction et lui appliquera une étiquette permanente.
 _Contrairement aux anciens outils d'étiquetage pour lecteurs d'écran, cet module complémentaire utilise un système hybride avancé de « Signature d'objet » (AutomationId/ControlID). Vos étiquettes personnalisées survivront au redimensionnement des fenêtres, au changement de moniteur et aux mises à jour des applications !_
 
-### 9.2 Analyse complète de l'application (Shift + L)
+### 8.2 Analyse complète de l'application (Shift + L)
 
 Appuyez sur **Shift + L** pour analyser l'intégralité de la fenêtre active en une seule fois. L'IA trouvera tous les éléments sans étiquette et les nommera intelligemment en une seule opération. Vous pourrez ensuite gérer, renommer ou supprimer en masse ces étiquettes depuis le gestionnaire d'étiquettes intégré.
 
-### 9.3 Explorateur d'interface - UI Explorer (E)
+### 8.3 Explorateur d'interface - UI Explorer (E)
 
 Besoin d'interagir avec un élément sans y naviguer manuellement ? Appuyez sur **E** pour activer l'explorateur d'interface. L'IA analysera l'écran et générera une liste accessible de chaque élément cliquable (en ignorant le bruit du système tel que la barre des tâches). Choisissez un élément dans la liste et le module complémentaire cliquera instantanément dessus pour vous.
 
@@ -340,57 +359,57 @@ _(Remarque : cette fonctionnalité est exclusive à Google Gemini et aux fournis
 - **Message de bienvenue :** Sauf en mode traduction, l'observateur vous accueille brièvement au démarrage pour vous faire savoir qu'il est à l'écoute.
 - **Paramètres :** Dans **Paramètres > Assistant en direct**, définissez le **Mode de l'observateur**, l'**Intervalle d'images** (1 à 10 secondes) et le **Style de rapport** (bref ou détaillé). L'instruction de l'observateur et chaque texte de contexte peuvent être modifiés dans le Gestionnaire de prompts (section **Ambiant**).
 
-## 12. Prompts personnalisés et variables
+## 12. Custom Prompts & Variables
 
-Vous pouvez gérer les prompts dans **Paramètres > Prompts > Gérer les prompts...**.
+You can manage prompts in **Settings > Prompts > Manage Prompts...**.
 
-- **Filtre :** L'onglet **Prompts par défaut** dispose d'une liste de **Filtre** située au-dessus de la liste des prompts, permettant d'afficher **Tous** les prompts ou une seule section à la fois (par exemple **Ambiance**), afin de faciliter la navigation dans les longues listes.
+- **Filter:** The **Default Prompts** tab has a **Filter** list above the prompt list that shows **All** prompts or only one section at a time (for example **Ambient**), so long lists stay easy to navigate.
 
-### Raccourcis de prompts personnalisés
+### Custom Prompt Shortcuts
 
-Attribuez à n'importe quel prompt personnalisé sa propre touche de raccourci directement dans le gestionnaire de prompts, et exécutez-le instantanément avec votre sélection ou contexte actuel :
+Give any custom prompt its own shortcut key directly in the Prompt Manager, and run it instantly with your current selection or context:
 
-- **Touche unique** (par exemple `1`, `p`, ou `F3`) : Fonctionne à l'intérieur de la couche de commandes (Command Layer), et également globalement sous la forme `NVDA + Shift + touche`.
-- **Combinaison de touches** (par exemple `Control + Shift + 1`, `Alt + P`, ou `Insert + 1`) : Fonctionne globalement de manière autonome.
+- **Single key** (e.g., `1`, `p`, or `F3`): Works inside the Command Layer, and also globally as `NVDA + Shift + key`.
+- **Key combination** (e.g., `Control + Shift + 1`, `Alt + P`, or `Insert + 1`): Works globally on its own.
 
-### Comportement du retour par prompt
+### Per-Prompt Feedback Behavior
 
-Chaque prompt personnalisé peut définir individuellement son comportement de restitution du résultat :
+Each custom prompt can individually define its output delivery behavior:
 
-- **Paramètre global :** Suit le paramètre général de sortie de la connexion (Sortie directe ou fenêtre de discussion).
-- **Copier dans le presse-papiers :** Copie la réponse de l'IA directement dans le presse-papiers sans ouvrir de fenêtre.
-- **Sortie directe (message NVDA) :** Annonce/transcrit en braille la réponse de l'IA directement via la synthèse vocale de NVDA.
+- **Global setting:** Follows the general Connection output setting (Direct Output or Chat window).
+- **Copy to clipboard:** Copies the AI response directly to the clipboard without opening a window.
+- **Direct Output (NVDA message):** Speaks/brailles the AI response directly via NVDA speech.
 - **Copy to clipboard and Direct Output:** Copies the response to the clipboard and speaks it directly.
-- **Fenêtre de discussion :** Ouvre toujours le résultat dans une fenêtre de conversation interactive.
+- **Chat window:** Always opens the result in an interactive conversation window.
 
-### Variables prises en charge
+### Supported Variables
 
-- `[selection]` : Texte actuellement sélectionné.
-- `[text]` : Contenu textuel complet du champ d'édition ayant le focus (ignore automatiquement les zones de mot de passe protégées).
-- `[currentURL]` : URL de la page Web ou du document provenant des navigateurs Web pris en charge (Chrome, Edge, Firefox).
-- `[clipboard]` : Contenu du presse-papiers.
-- `[clipboard_image]` : Image actuellement présente dans le presse-papiers.
-- `[screen_obj]` : Capture d'écran de l'objet navigateur.
-- `[screen_fg_obj]` : Capture d'écran de la fenêtre active au premier plan.
-- `[screen_full]` : Capture d'écran de l'écran entier.
-- `[file_ocr]` : Sélectionner un fichier image/PDF pour l'extraction de texte.
-- `[file_read]` : Sélectionner un document à lire (TXT, Code, PDF).
-- `[file_audio]` : Sélectionner un fichier audio à analyser (MP3, WAV, OGG).
-- `[ambient_screen]` : Démarre une session d'arrière-plan continue de l'observateur d'écran (Screen Observer).
-- `[ambient_webcam]` : Démarre une session d'arrière-plan continue de l'observateur par webcam (Webcam Observer) (vérifie le paramètre "Appuyer pour parler" / Push to Talk).
-- `[ambient_audio]` : Démarre une session de traduction en direct de l'observateur audio (Audio Observer).
-- `[loopback]` : Utilise la lecture audio du système comme source sonore (pour `[ambient_audio]`).
-- `[mic]` : Utilise le microphone comme source sonore (pour `[ambient_audio]` et `[ambient_webcam]`).
-- `[brief]` : Définit le style de rapport de l'observateur sur bref (une seule phrase).
-- `[detailed]` : Définit le style de rapport de l'observateur sur détaillé (2 à 3 phrases).
-- `[lang:code]` : Spécifie le code de la langue cible pour la traduction audio (par exemple `[lang:fa]`, `[lang:en]`).
-- `{target_lang}` : Langue cible actuelle.
-- `{source_lang}` : Langue source actuelle.
-- `{response_lang}` : Langue actuelle de la réponse de l'IA.
-- `{swap_target}` : Langue de repli pour la traduction par permutation intelligente.
-- `{swap_instruction}` : Bloc d'instructions pour la traduction par permutation intelligente.
+- `[selection]`: Currently selected text.
+- `[text]`: Complete text content of the currently focused edit field (automatically ignores protected password boxes).
+- `[currentURL]`: Webpage or document URL from supported web browsers (Chrome, Edge, Firefox).
+- `[clipboard]`: Clipboard content.
+- `[clipboard_image]`: Image currently in clipboard.
+- `[screen_obj]`: Screenshot of the navigator object.
+- `[screen_fg_obj]`: Screenshot of the active foreground window.
+- `[screen_full]`: Full screen screenshot.
+- `[file_ocr]`: Select image/PDF file for text extraction.
+- `[file_read]`: Select document for reading (TXT, Code, PDF).
+- `[file_audio]`: Select audio file for analysis (MP3, WAV, OGG).
+- `[ambient_screen]`: Starts continuous Screen Observer background session.
+- `[ambient_webcam]`: Starts continuous Webcam Observer background session (checks Push to Talk from settings).
+- `[ambient_audio]`: Starts live Audio Observer translation session.
+- `[loopback]`: Uses system audio playback as sound source (for `[ambient_audio]`).
+- `[mic]`: Uses microphone as source sonore (for `[ambient_audio]` and `[ambient_webcam]`).
+- `[brief]`: Sets observer reporting style to brief (single sentence).
+- `[detailed]`: Sets observer reporting style to detailed (2-3 sentences).
+- `[lang:code]`: Specifies target language code for audio translation (e.g., `[lang:fa]`, `[lang:en]`).
+- `{target_lang}`: Current target language.
+- `{source_lang}`: Current source language.
+- `{response_lang}`: Current AI response language.
+- `{swap_target}`: Fallback language for smart swap translation.
+- `{swap_instruction}`: Smart swap translation instruction block.
 
-_Remarque sur les prompts d'ambiance :_ Les prompts contenant des variables d'ambiance agissent comme un commutateur (toggle) — appuyer sur le raccourci alors qu'ils sont actifs arrête immédiatement la session. Les combinaisons incompatibles (telles que l'association de variables de capture d'écran statiques comme `[screen_full]` avec des modes d'observateur ambiant, la combinaison de plusieurs modes ambiants, ou l'ajout d'instructions de prompt à `[ambient_audio]`) font l'objet d'une validation stricte et sont empêchées lors de l'enregistrement.
+_Note on Ambient Prompts:_ Prompts containing ambient variables act as a toggle — pressing the shortcut while active immediately stops the session. Incompatible combinations (such as combining static screenshot variables like `[screen_full]` with ambient observer modes, combining multiple ambient modes, or adding prompt instructions to `[ambient_audio]`) are strictly validated and prevented when saving.
 
 ## 13. Cas d'utilisation concrets (Quelle fonctionnalité dois-je utiliser ?)
 
@@ -447,11 +466,26 @@ Un grand merci aux membres de notre communauté qui soutiennent le développemen
 - **Arne Siebert**
 - **Schalkefan**
 - **Rainer Brell**
+- **Martin Kirchner**
 - **[avalai.org](https://avalai.org)**
 
 _Si vous souhaitez soutenir financièrement le projet et voir votre nom ici, vous trouverez l'option **Faire un don** dans le menu Outils de NVDA (sous-menu Vision Assistant) ou pendant le processus de configuration après l'installation._
 
 ---
+
+## Changes for 2026.12.03
+
+- **Dialogue Subtitles Generation (SRT)**: In addition to audio descriptions, you can now generate clean dialogue subtitles in SRT format from any video. The AI transcribes spoken conversations with accurate timestamps without visual scene descriptions, supports optional translation into your chosen language, and saves with the same name as your video so players like VLC load them automatically.
+- **Live Audio Book Player in Document Reader**: The Document Reader now features real-time streaming audio playback powered by Gemini Live TTS! Press **Alt+P** (`Play with Gemini Live`) to start listening to your book or document page-by-page with near-zero latency. Press **Alt+P** again to Pause or Resume, and **Alt+X** to Stop. Pages advance automatically and silently in sync with the audio, and your exact reading position is saved to history so you can resume anytime. If you switch your audio output device (via Quick Settings `NVDA+Shift+V` or Settings) while playing or paused, playback smoothly redirects to the new device on the fly.
+- **Live Dictation with Gemini Streaming STT**: Added real-time speech dictation powered by Gemini's native live transcribe model. Supports continuous voice dictation with both **Toggle** and **Push to Talk** modes and configurable shortcut gestures.
+- **Dedicated Dictation Language in Translation Settings**: You can now configure your dictation language independently in the **Translation Languages** settings tab (or via Quick Settings) without affecting your general translation source language.
+- **Redesigned Audio Generation with Custom Page Range**: The **Generate Audio** feature (`Alt+G`) in the Document Reader has been completely redesigned! In multi-page documents, you can now choose between generating audio for the **Current Page**, **All Pages**, or specify a custom **Page Range** with smart defaults (automatically pre-filling the current page in "From" and the final page in "To"). For single-page documents, the selection menu is automatically bypassed, taking you straight to the save dialog.
+- **Rename Entries in History & Recent Documents**: You can now rename any entry in the **History** dialog (`Control+H`) and **Recent Documents** list (`D`)! Press **F2** (or click the new **Rename** button) on any item in the list to give it a custom, meaningful title. Custom titles are stored permanently and preserved even when reopening, re-scanning, or continuing your reading.
+- **Welcome & Quick Start Onboarding Dialog**: For new users installing the add-on without configured API keys, Vision Assistant Pro now greets you with an accessible **Welcome & Quick Start** dialog on your first launch after restarting NVDA! It introduces the Command Layer Master Key (`NVDA + Shift + V`), summarizes essential capabilities (such as multi-page OCR, video audio description, live voice assistant, and AI operator), and provides direct one-click buttons to automatically generate a free Gemini API key, open Settings, or view Shortcuts Help. It automatically saves its completion status in the configuration so it never interrupts subsequent restarts, completely replacing the old disruptive installation prompt.
+- **Fixed AI Operator Clicking Accuracy on Scaled Displays**: Resolved an issue where computer control actions could miss their target or click in the wrong position when Windows display scaling was set higher than 100%. Full-screen captures now maintain exact screen proportions across all display scaling settings.
+- **Screen Capture with Active Screen Curtain via WGC**: Integrated Windows Graphics Capture (WGC) for NVDA 2026.3 and later on Windows 10 and 11. Full screen, active window, and object vision captures now capture screen content cleanly even when NVDA's Screen Curtain is active, without requiring users to disable the curtain.
+- **Phone Camera (Wi-Fi) Video Source**: Use your smartphone as a wireless camera for Live Assistant and Ambient Observer over local Wi-Fi without installing extra apps. Simply open the displayed link in your phone's browser to stream video live to NVDA, switch between front and rear cameras, and toggle the flashlight directly on your phone.
+- **Audio Ducking in Ambient Observer**: Added optional background audio ducking for Translator and Screen Watcher modes. Automatically ducks volume across active Windows applications while the model is speaking, smoothly restoring original volume when explanation completes.
 
 ## Modifications pour 2026.10.15
 

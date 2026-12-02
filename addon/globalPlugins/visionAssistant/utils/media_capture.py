@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 _ = vision_config._ if hasattr(vision_config, "_") else (lambda x: x)
 
 LIVE_MODEL_38 = "gemini-3.8-live"
+LIVE_MODEL_4 = "gemini-4-live"
 
 
 def live_thinking_supported(model):
@@ -69,7 +70,8 @@ def live_thinking_level(model, level):
 
 
 def live_resumption_supported(model):
-	return (model or "").lower().startswith(LIVE_MODEL_38)
+	low = (model or "").lower()
+	return low.startswith(LIVE_MODEL_38) or low.startswith(LIVE_MODEL_4)
 
 
 def live_thinking_choices(model):
@@ -981,6 +983,7 @@ class _DownloadVideoSource:
 		self.log_label = "Online video analysis thread failed"
 		self._direct_link = None
 		self._temp_path = None
+		self.keep_temp = False
 
 	def prepare(self, report, abort_check):
 		# Translators: Message reported when the add-on starts processing an online video link.
@@ -1036,6 +1039,8 @@ class _DownloadVideoSource:
 		return getattr(GeminiHandler, "_file_durations", {}).get(file_uri)
 
 	def cleanup(self):
+		if getattr(self, "keep_temp", False):
+			return
 		if self._temp_path and os.path.exists(self._temp_path):
 			try:
 				os.remove(self._temp_path)
@@ -1127,8 +1132,15 @@ class ProgressFileReader:
 		self.total_size = os.path.getsize(file_path)
 		self.bytes_read = 0
 		self.last_reported_percent = 0
+		self.last_reported_time = 0.0
 
 	def __iter__(self):
+		self.bytes_read = 0
+		self.last_reported_percent = 0
+		self.last_reported_time = 0.0
+		return self._generator()
+
+	def _generator(self):
 		with open(self.file_path, "rb") as f:
 			while True:
 				if self.abort_checker and self.abort_checker():
@@ -1142,9 +1154,12 @@ class ProgressFileReader:
 				if self.total_size > 0:
 					percent = int((self.bytes_read / self.total_size) * 100)
 					if percent >= self.last_reported_percent + 10:
-						self.last_reported_percent = (percent // 10) * 10
-						if self.callback:
-							self.callback(self.last_reported_percent)
+						now = time.time()
+						if now - self.last_reported_time >= 1.5:
+							self.last_reported_percent = (percent // 10) * 10
+							self.last_reported_time = now
+							if self.callback:
+								self.callback(self.last_reported_percent)
 
 				yield chunk
 
@@ -1756,8 +1771,9 @@ class GeminiLiveTTS:
 
 		return False
 
-	def generate(self, text, max_attempts=3, timeout=30, abort_checker=None):
+	def stream(self, text, on_audio_chunk=None, max_attempts=3, timeout=30, abort_checker=None):
 		chunks = []
+		idle_timeout = float(timeout) if timeout and timeout > 0 else 30.0
 		for tts_attempt in range(max_attempts):
 			if abort_checker and abort_checker():
 				self.close()
@@ -1780,8 +1796,7 @@ class GeminiLiveTTS:
 				received = []
 				turn_seen = False
 				last_data = time.time()
-				start_wait = time.time()
-				while time.time() - start_wait < timeout:
+				while True:
 					if abort_checker and abort_checker():
 						raise LiveTTSAborted()
 					if turn_seen:
@@ -1790,11 +1805,17 @@ class GeminiLiveTTS:
 							break
 						read_timeout = remaining
 					else:
-						read_timeout = None
+						remaining_idle = idle_timeout - (time.time() - last_data)
+						if remaining_idle <= 0:
+							log.warning(f"Live TTS stream idle timeout ({idle_timeout}s without data).")
+							break
+						read_timeout = min(0.5, remaining_idle)
 					try:
 						opcode, payload = current_ws.recv(read_timeout)
 					except socket.timeout:
-						break
+						if turn_seen:
+							break
+						continue
 					if opcode is None:
 						if turn_seen:
 							break
@@ -1815,7 +1836,13 @@ class GeminiLiveTTS:
 												log.debug(
 													"Gemini TTS: collected trailing audio chunk after turnComplete.",
 												)
-											received.append(base64.b64decode(inline["data"]))
+											chunk_data = base64.b64decode(inline["data"])
+											received.append(chunk_data)
+											if on_audio_chunk:
+												try:
+													on_audio_chunk(chunk_data)
+												except Exception as chunk_err:
+													log.debug(f"Audio chunk callback error: {chunk_err}")
 								if resp["serverContent"].get("turnComplete") or resp["serverContent"].get(
 									"turn_complete",
 								):
@@ -1829,30 +1856,31 @@ class GeminiLiveTTS:
 							pass
 					time.sleep(0.01)
 
-				if received:
+				if turn_seen and received:
 					chunks = received
 					break
+				else:
+					self.close()
 			except LiveTTSAborted:
-				if self.ws:
-					try:
-						self.ws.close()
-					except Exception as ex:
-						log.debug(f"WebSocket close failed: {ex}")
-					self.ws = None
+				self.close()
 				raise
 			except Exception as e:
 				log.warning(f"Gemini TTS generation failed on attempt {tts_attempt + 1}: {e}")
-				if self.ws:
-					try:
-						self.ws.close()
-					except Exception as ex:
-						log.debug(f"WebSocket close failed: {ex}")
-					self.ws = None
+				self.close()
 				time.sleep(1)
 
 		if not chunks:
 			return None
 		return b"".join(chunks)
+
+	def generate(self, text, max_attempts=3, timeout=30, abort_checker=None):
+		return self.stream(
+			text,
+			on_audio_chunk=None,
+			max_attempts=max_attempts,
+			timeout=timeout,
+			abort_checker=abort_checker,
+		)
 
 	def close(self):
 		if self.ws:

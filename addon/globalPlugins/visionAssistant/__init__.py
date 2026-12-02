@@ -42,6 +42,7 @@ from .utils.system import (
 	_generate_object_signature,
 	long_path as _long_path,
 	is_gemini_provider,
+	check_screen_curtain_active,
 )
 from .utils import logging_utils
 from .vision_config import (
@@ -77,9 +78,62 @@ from .prompt_utils import (
 from .dialogs import donate
 
 
+def _is_file_healthy(path):
+	try:
+		if not os.path.exists(path):
+			return False
+		sz = os.path.getsize(path)
+		if sz == 0:
+			return False
+		with open(path, "rb") as f:
+			head = f.read(min(sz, 64))
+		return not (len(head) > 0 and head == b"\x00" * len(head))
+	except Exception:
+		return False
+
+
+def _atomic_copy_file(src, dst):
+	if not _is_file_healthy(src):
+		log.warning(f"Lib restore skipped unhealthy source file: {src}")
+		return False
+	dst_dir = os.path.dirname(dst)
+	os.makedirs(dst_dir, exist_ok=True)
+	fd, tmp_path = tempfile.mkstemp(dir=dst_dir, prefix=".tmp_lib_")
+	try:
+		with open(src, "rb") as fsrc, os.fdopen(fd, "wb") as fdst:
+			shutil.copyfileobj(fsrc, fdst, length=65536)
+			fdst.flush()
+			os.fsync(fdst.fileno())
+		os.replace(tmp_path, dst)
+		return True
+	except Exception:
+		if os.path.exists(tmp_path):
+			try:
+				os.remove(tmp_path)
+			except Exception:
+				pass
+		raise
+
+
+def _safe_sync_dir(src_dir, dst_dir):
+	os.makedirs(dst_dir, exist_ok=True)
+	for root, dirs, files in os.walk(src_dir):
+		dirs[:] = [d for d in dirs if d != "__pycache__"]
+		rel = os.path.relpath(root, src_dir)
+		target_root = os.path.join(dst_dir, rel)
+		os.makedirs(target_root, exist_ok=True)
+		for f in files:
+			if f.endswith((".pyc", ".pyo")):
+				continue
+			src_file = os.path.join(root, f)
+			dst_file = os.path.join(target_root, f)
+			if os.path.exists(dst_file) and _is_file_healthy(dst_file):
+				continue
+			_atomic_copy_file(src_file, dst_file)
+
+
 def check_and_restore_lib_backup():
 	def _restore_worker():
-		time.sleep(10.0)
 		try:
 			backup_dir = os.path.join(tempfile.gettempdir(), "VisionAssistant_Lib_Backup")
 			manifest_file = os.path.join(backup_dir, "backup_manifest.json")
@@ -89,17 +143,18 @@ def check_and_restore_lib_backup():
 			target_lib_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
 			os.makedirs(_long_path(target_lib_dir), exist_ok=True)
 
+			exclude_items = {"backup_manifest.json", "google-cloud-sdk", "x64", "x86", "__pycache__"}
 			failed = False
 			for item in os.listdir(_long_path(backup_dir)):
-				if item in ("backup_manifest.json", "google-cloud-sdk"):
+				if item.lower() in exclude_items:
 					continue
 				src = os.path.join(backup_dir, item)
 				dst = os.path.join(target_lib_dir, item)
 				try:
 					if os.path.isdir(_long_path(src)):
-						shutil.copytree(_long_path(src), _long_path(dst), dirs_exist_ok=True)
-					elif not os.path.exists(_long_path(dst)):
-						shutil.copy2(_long_path(src), _long_path(dst))
+						_safe_sync_dir(src, dst)
+					elif not os.path.exists(_long_path(dst)) or not _is_file_healthy(dst):
+						_atomic_copy_file(src, dst)
 				except Exception as e:
 					failed = True
 					log.warning(f"Lib backup restore failed for {item}: {e}")
@@ -114,7 +169,7 @@ def check_and_restore_lib_backup():
 	def _start():
 		threading.Thread(target=_restore_worker, daemon=True).start()
 
-	wx.CallLater(5000, _start)
+	wx.CallLater(3000, _start)
 
 
 class CustomLabelOverlay(NVDAObjects.NVDAObject):
@@ -265,6 +320,7 @@ class GlobalPlugin(
 				self.update_timer = wx.CallLater(10000, self.updater.check_for_updates, True)
 
 			self.announcement_timer = wx.CallLater(7000, AnnouncementManager.check_announcements)
+			wx.CallLater(1500, self._check_first_run)
 
 		self.refine_dlg = None
 		self.refine_menu_dlg = None
@@ -296,9 +352,12 @@ class GlobalPlugin(
 
 		self._ocr_task_running = {"smartfile": False, "document": False}
 		self._ocr_abort = {"smartfile": False, "document": False}
+		self._sync_live_dictation_script()
+		self._start_dictation_ptt_monitor()
 
 		self._register_custom_prompt_scripts()
 		self.bindGestures(self._custom_prompt_normal_gestures)
+		self.bindGestures(self._get_live_dictation_gestures())
 
 	def getScript(self, gesture):
 		if not self.toggling:
@@ -317,6 +376,57 @@ class GlobalPlugin(
 		self.clearGestureBindings()
 		self.bindGestures(self.__gestures)
 		self.bindGestures(getattr(self, "_custom_prompt_normal_gestures", {}))
+		self.bindGestures(self._get_live_dictation_gestures())
+
+	def _get_live_dictation_gestures(self):
+		from .prompt_utils import get_all_gesture_identifiers
+
+		conf = nvda_config.conf["VisionAssistant"]
+		mode = conf.get("live_dictation_mode", "")
+		if not mode:
+			mode = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+		if mode == "ptt":
+			return {}
+
+		key = (conf.get("live_dictation_key", "") or conf.get("live_dictation_ptt_key", "")).strip()
+		if not key:
+			return {}
+		gestures = {}
+		for ident in get_all_gesture_identifiers(key):
+			gestures[ident] = "liveDictation"
+		return gestures
+
+	def _sync_live_dictation_script(self):
+		conf = nvda_config.conf["VisionAssistant"]
+		mode = conf.get("live_dictation_mode", "")
+		if not mode:
+			mode = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+
+		if mode == "toggle":
+			@scriptHandler.script(
+				# Translators: Script description for Live Dictation shortcut in Input Gestures dialog.
+				description=_("Starts or stops Live Dictation."),
+				category=ADDON_NAME,
+			)
+			def script_liveDictation(instance, gesture):
+				instance._toggle_live_dictation()
+
+			setattr(type(self), "script_liveDictation", script_liveDictation)
+		else:
+			if "script_liveDictation" in type(self).__dict__:
+				try:
+					delattr(type(self), "script_liveDictation")
+				except Exception:
+					pass
+
+	def _refresh_live_dictation_gesture(self):
+		self._sync_live_dictation_script()
+		self._start_dictation_ptt_monitor()
+		if not self.toggling:
+			self.clearGestureBindings()
+			self.bindGestures(self.__gestures)
+			self.bindGestures(getattr(self, "_custom_prompt_normal_gestures", {}))
+			self.bindGestures(self._get_live_dictation_gestures())
 
 	def script_error(self, gesture):
 		tones.beep(120, 100)
@@ -348,6 +458,8 @@ class GlobalPlugin(
 			("V", _("Describes the current object (Navigator Object).")),
 			# Translators: Command layer help description for D (document reader).
 			("D", _("Opens the Document Reader for detailed page-by-page analysis (PDF/Images).")),
+			# Translators: Command layer help description for Control+D (live document reader).
+			("Control+D", _("Opens the Live Document Reader to read documents page-by-page in real-time with AI.")),
 			# Translators: Command layer help description for F (smart file actions).
 			("F", _("Performs smart actions (OCR or Description) on a selected image or PDF file.")),
 			# Translators: Command layer help description for M (media transcription and dubbing).
@@ -431,6 +543,8 @@ class GlobalPlugin(
 				),
 			)
 			return
+		if check_screen_curtain_active():
+			return
 		self._start_live_session()
 
 	@scriptHandler.script(description=_live_operator_description, category=ADDON_NAME)
@@ -447,6 +561,8 @@ class GlobalPlugin(
 					"The Live Assistant is only supported with the Gemini provider (or a Custom provider with API type set to Gemini).",
 				),
 			)
+			return
+		if check_screen_curtain_active():
 			return
 		self._start_live_session(operator=True)
 
@@ -477,10 +593,12 @@ class GlobalPlugin(
 	def _ambient_mode_label(self, mode):
 		return next((label for key, label in AMBIENT_MODE_LIST if key == mode), mode)
 
-	def _start_webcam_live_session(self, context=None, use_ptt=None):
+	def _start_webcam_live_session(self, context=None, use_ptt=None, style=None):
 		if self.live_session or not AIHandler.is_gemini():
 			return
 		context_text = context_instruction(MODE_WEBCAM, context)
+		self._webcam_observer = True
+		self._webcam_observer_style = style or "brief"
 		self._start_live_session(webcam=True, push_to_talk=use_ptt, context=context_text)
 
 	def _start_ambient_observer(
@@ -489,7 +607,7 @@ class GlobalPlugin(
 		if self.ambient_observer:
 			return
 		if mode == MODE_WEBCAM:
-			self._start_webcam_live_session(context, use_ptt)
+			self._start_webcam_live_session(context, use_ptt, style)
 			return
 		observer = AmbientObserver(
 			status_callback=lambda msg: wx.CallAfter(self._ambient_status, msg),
@@ -600,7 +718,8 @@ class GlobalPlugin(
 
 	def _available_ambient_modes(self):
 		devices = getattr(self, "_webcam_devices", None)
-		return [(key, label) for key, label in AMBIENT_MODE_LIST if key != MODE_WEBCAM or devices]
+		phone_cam_enabled = nvda_config.conf["VisionAssistant"].get("phone_camera_enabled", True)
+		return [(key, label) for key, label in AMBIENT_MODE_LIST if key != MODE_WEBCAM or devices or phone_cam_enabled]
 
 	def _check_webcam_for_menu(self):
 		devices = []
@@ -640,12 +759,19 @@ class GlobalPlugin(
 				initial_audio_source=conf.get("ambient_audio_source", "system"),
 				initial_ptt=bool(conf.get("live_push_to_talk", False)),
 				initial_style=conf.get("ambient_reporting_style", "brief"),
+				devices=getattr(self, "_webcam_devices", None),
 			)
 			self.ambient_menu_dlg = dlg
 			dlg.Raise()
 			dlg.SetFocus()
+			chosen_camera = None
+			chosen_ducking = None
 			if dlg.ShowModal() == wx.ID_OK:
 				settings = dlg.get_settings()
+				if hasattr(dlg, "get_camera"):
+					chosen_camera = dlg.get_camera()
+				if hasattr(dlg, "get_ducking"):
+					chosen_ducking = dlg.get_ducking()
 		except Exception as e:
 			log.debug(f"Ambient start dialog failed: {e}")
 		finally:
@@ -663,9 +789,13 @@ class GlobalPlugin(
 			conf["ambient_observer_mode"] = mode
 			conf["ambient_audio_source"] = audio_source
 			conf["ambient_reporting_style"] = style
+			if chosen_ducking is not None:
+				conf["ambient_audio_ducking"] = chosen_ducking
 			if mode == "webcam":
 				conf["ambient_webcam_context"] = context
 				conf["live_push_to_talk"] = use_ptt
+				if chosen_camera:
+					conf["live_webcam_device"] = chosen_camera
 			else:
 				conf["ambient_context"] = context
 		except Exception as e:
@@ -803,8 +933,12 @@ class GlobalPlugin(
 				model_counts[m] = model_counts.get(m, 0) + 1
 		summary_parts = []
 		for m, count in model_counts.items():
-			# Translators: Shows how many API keys have exceeded their quota for a specific model. {count} is the number of keys, {model} is the model name.
-			summary_parts.append(_("{count} keys for model {model}").format(count=count, model=m))
+			summary_parts.append(
+				# Translators: Shows how many API keys have exceeded their quota for a specific model. {count} is the number of keys, {model} is the model name.
+				ngettext("{count} key for model {model}", "{count} keys for model {model}", count).format(
+					count=count, model=m
+				)
+			)
 		# Translators: Message shown when API keys run out of quota.
 		summary_msg = ", ".join(summary_parts) + " " + _("have exceeded their daily quota.")
 		final_msg = summary_msg + "\n\n" + "\n".join(msg_parts).strip()
@@ -883,6 +1017,16 @@ class GlobalPlugin(
 				log.debug(f"Ambient Observer stop failed: {e}")
 			self.ambient_observer = None
 
+		try:
+			self._stop_webcam_source()
+		except Exception as e:
+			log.debug(f"Webcam source stop on terminate failed: {e}")
+
+		try:
+			self._stop_dictation_ptt_monitor()
+		except Exception as e:
+			log.debug(f"Dictation PTT stop failed: {e}")
+
 		for dlg in [
 			self.refine_dlg,
 			self.refine_menu_dlg,
@@ -918,9 +1062,9 @@ class GlobalPlugin(
 		self._temp_files_to_cleanup = []
 		gc.collect()
 
-	def report_status(self, msg):
+	def report_status(self, msg, cancel=False):
 		self.current_status = msg
-		plugin_state.speak_status(msg)
+		plugin_state.speak_status(msg, cancel=cancel)
 
 	@scriptHandler.script(
 		# Translators: Script description for 'Activates the Command Layer for quick access to all features.' in Input Gestures dialog.
@@ -1017,6 +1161,7 @@ class GlobalPlugin(
 			self.clearGestureBindings()
 			self.bindGestures(self.__gestures)
 			self.bindGestures(getattr(self, "_custom_prompt_normal_gestures", {}))
+			self.bindGestures(self._get_live_dictation_gestures())
 			if self.toggling:
 				self.bindGestures(self._build_layer_gestures())
 		except Exception as e:
@@ -1119,6 +1264,61 @@ class GlobalPlugin(
 		finally:
 			gui.mainFrame.postPopup()
 
+	def _open_gemini_keys_from_welcome(self):
+		if not is_gemini_provider(strict=True):
+			nvda_config.conf["VisionAssistant"]["active_provider"] = "gemini"
+		self._open_gemini_keys_dialog()
+
+	def _check_first_run(self):
+		conf = nvda_config.conf["VisionAssistant"]
+		if conf.get("first_run_done", False):
+			return
+
+		conf["first_run_done"] = True
+		try:
+			nvda_config.conf.save()
+		except Exception as e:
+			log.warning(f"Could not save first_run_done config: {e}")
+
+		api_keys = [
+			conf.get("api_key"),
+			conf.get("openai_api_key"),
+			conf.get("mistral_api_key"),
+			conf.get("groq_api_key"),
+			conf.get("minimax_api_key"),
+			conf.get("custom_api_key"),
+		]
+		if any(key and str(key).strip() for key in api_keys):
+			return
+
+		wx.CallAfter(self._show_welcome_dialog)
+
+	def _show_welcome_dialog(self):
+		if getattr(self, "_dialog_open", False):
+			return
+		try:
+			from .dialogs.welcome import WelcomeDialog
+		except Exception as e:
+			log.error(f"Failed to load WelcomeDialog: {e}")
+			return
+
+		gui.mainFrame.prePopup()
+		try:
+			self._dialog_open = True
+			dlg = WelcomeDialog(
+				gui.mainFrame,
+				on_get_gemini_key=self._open_gemini_keys_from_welcome,
+				on_open_settings=lambda: self.on_settings_click(None),
+				on_open_help=lambda: self.script_showHelp(None),
+			)
+			dlg.ShowModal()
+			dlg.Destroy()
+		except Exception as e:
+			log.error(f"Welcome dialog error: {e}")
+		finally:
+			self._dialog_open = False
+			gui.mainFrame.postPopup()
+
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if not hasattr(self, "labels_cache"):
 			return
@@ -1167,6 +1367,7 @@ class GlobalPlugin(
 		"kb:o": "analyzeFullScreen",
 		"kb:v": "describeObject",
 		"kb:d": "analyzeDocument",
+		"kb:control+d": "startLiveDocumentReader",
 		"kb:f": "smartFileAction",
 		"kb:m": "mediaTranscriber",
 		"kb:c": "solveCaptcha",

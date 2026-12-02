@@ -1,14 +1,16 @@
 # Profesyonel Görsel Asistan Belgeleri
 
-<!-- DOWNLOAD_COUNT_START --> Toplam indirme: 75,451 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,051 <!-- DOWNLOAD_COUNT_END -->
 
 **Profesyonel Görsel Asistan**, NVDA için gelişmiş, çok modlu bir yapay zekâ asistanıdır. Akıllı ekran okuma, çeviri, sesli dikte ve belge analizi sağlamak için dünya çapında yapay zekâ motorlarından yararlanır.
 
-Bu eklenti, Uluslararası Engelliler Günü onuruna topluluğun kullanımına sunulmuştur
+Bu eklenti, Uluslararası Engelliler Günü onuruna topluluğun kullanımına sunulmuştur.
 
 ## 1. Kurulum ve Yapılandırma
 
-**NVDA Menüsü > Tercihler > Ayarlar > Profesyonel Görsel Asistan** yolunu izleyin. Ayarlar iletişim kutusu, erişilebilir 8 sekmeden oluşur: **Bağlantı**, **Yapay Zekâ Davranışı**, **Çeviri Dilleri**, **Belge Okuyucu**, **Video**, **CAPTCHA**, **İstemler** ve **Gelişmiş**.
+Yapılandırılmış API anahtarları olmadan Profesyonel Görsel Asistan'ı ilk kez yüklediğinizde, NVDA'yı yeniden başlattıktan sonra ilk çalıştırmanızda otomatik olarak erişilebilir bir **Hoş Geldiniz ve Hızlı Başlangıç** iletişim kutusu sizi karşılar. Komut Katmanını (`NVDA + Shift + V`) tanıtır ve tek bir tıklamayla ücretsiz bir Gemini API anahtarı oluşturmanıza, Ayarları açmanıza veya Kısayollar Yardımına göz atmanıza olanak tanır.
+
+Ayarları daha sonra istediğiniz zaman yapılandırmak için **NVDA Menüsü > Tercihler > Ayarlar > Profesyonel Görsel Asistan** yolunu izleyin. Ayarlar iletişim kutusu, erişilebilir 9 sekmeden oluşur: **Bağlantı**, **Canlı Asistan**, **Yapay Zekâ Davranışı**, **Çeviri Dilleri**, **Belge Okuyucu**, **Video**, **CAPTCHA**, **İstemler** ve **Gelişmiş**.
 
 ### 1.1 Bağlantı Sekmesi
 
@@ -24,14 +26,18 @@ Bu eklenti, Uluslararası Engelliler Günü onuruna topluluğun kullanımına su
   - **HTTP Proxy:** İleri tünelleme işlemini Temel kimlik doğrulama ile bir HTTP proxy'si üzerinden zorlar.
   - **Ters Proxy:** Özel yapay zeka ağ geçitleri ve kendi kendine barındırılan aynalar için doğrudan uç nokta değiştirme (bu modda kimlik bilgileri devre dışı bırakılır).
 - **Proxy Bağlantısını Test Et:** Bağlantıyı test eden ve sunucu gecikmesini milisaniye cinsinden (NVDA aracılığıyla sesli olarak) ölçen, engellemeyen bir düğme.
-- **Bağlantı ve Çıktı Seçenekleri:** Proxy URL'si, başlangıçta güncelleme denetimi, Sohbette Markdown'ı Temizle, Yapay zekâ yanıtlarını panoya kopyala, Doğrudan Çıktı (Sohbet Penceresi Yok) seçeneklerini yapılandırın.
+- **Bağlantı ve Çıktı Seçenekleri:** Başlangıçta güncelleme denetimi, Sohbette Markdown'ı Temizle, Yapay zekâ yanıtlarını panoya kopyala ve Doğrudan Çıktı (Sohbet Penceresi Yok) seçeneklerini yapılandırın.
 - **Sohbetleri Geçmişe Kaydet:** Sohbetlerinizi Geçmiş listesinde saklayın.
 
 ### 1.2 Canlı Asistan Sekmesi
 
 - **Canlı Asistan: Doğrudan Çıktı (Penceresiz):** Canlı Asistan’ı konuşma penceresi olmadan başlatın; daha sonra “Son Sonucu Çağır” tuşuyla (`Boşluk`) açabilirsiniz.
-- **Bas-Konuş:** Bas-konuş modunu etkinleştirin veya devre dışı bırakın. Etkinleştirildiğinde, mikrofonunuz yalnızca atanmış tuşu basılı tuttuğunuz sürece ses gönderir.
-- **Bas Konuş Tuşu:** Kısayolu kaydetmek için tuşlara basın (örneğin `F12` veya `Ctrl+F12`) — hatta `Sol Ctrl` gibi tek bir değiştirici tuş atayabilirsiniz. Konuşmak için tuşu basılı tutun ve bırakın...
+- **Bas-Konuş:** Bas-konuş modunu etkinleştirin. Etkinleştirildiğinde, mikrofonunuz yalnızca atanmış tuşu basılı tuttuğunuz sürece ses gönderir.
+- **Bas Konuş Tuşu:** Kısayolu kaydetmek için tuşlara basın (örneğin `F12` veya `Ctrl+F12`) — hatta `Sol Ctrl` gibi tek bir değiştirici tuş atayabilirsiniz. Konuşmak için tuşu basılı tutun ve bırakın; kısa bir bip sesi her basış ve bırakışınızı onaylar.
+- **Canlı Dikte Modu:** **Geçiş** (başlatmak için kısayola basın, durdurmak ve yazmak için tekrar basın) ve **Bas-Konuş** (kaydetmek için basılı tutun, yazıya dökmek ve yazmak için bırakın) seçeneklerinden birini seçin.
+- **Canlı Dikte Tuşu:** Canlı Dikte için isteğe bağlı özel bir kısayol tuşu kaydedin.
+- **Telefon Kamerasını Etkinleştir (Wi-Fi):** Ekstra uygulamalar yüklemeden yerel Wi-Fi üzerinden Canlı Asistan ve Ortam Gözlemcisi için akıllı telefonunuzu kablosuz bir kamera olarak kullanın. Telefonunuzun tarayıcısında açılacak doğrudan bir bağlantı görüntüler; bağlantıyı kopyalama veya sertifikayı dışa aktarma seçenekleri sunar.
+- **Ses Kısma / Ducking (Ortam Gözlemcisi):** Çevirmen veya Ekran İzleyicisi modlarında model konuşurken arka plan uygulama sesini otomatik olarak kısar, işlem bittiğinde orijinal ses seviyesini sorunsuz bir şekilde geri yükler.
 
 Not: Bu sekme yalnızca **Google Gemini** (veya Gemini uyumlu bir Özel sağlayıcı) etkin sağlayıcınız olduğunda görünür.
 
@@ -44,14 +50,15 @@ Not: Bu sekme yalnızca **Google Gemini** (veya Gemini uyumlu bir Özel sağlay�
 - **Kaynak Dil:** Varsayılan giriş dilinizi seçin.
 - **Hedef Dil:** Birincil hedef çeviri dilinizi seçin.
 - **Yapay Zekâ Yanıt Dili:** Genel yapay zekâ yanıtları için kullanılacak dili seçin.
+- **Dikte Dili:** Çeviri kaynak dilinizden bağımsız olarak sesli dikte için dili seçin.
 - **Akıllı Değişim:** Algılanan giriş diline göre kaynak ve hedef dilleri otomatik olarak değiştirir.
 
 ### 1.5 Belge Okuyucu Sekmesi
 
-- **OCR Motoru:** Hızlı sonuçlar için **Chrome (Hızlı)** veya üstün düzen koruması için **YZ (Gelişmiş)** seçeneklerinden birini seçin.
+- **OCR Motoru:** Hızlı sonuçlar için **Chrome (Hızlı)** veya üstün düzen koruması için **Yapay Zekâ (Gelişmiş)** seçeneklerinden birini seçin.
 - **OCR Toplu İşlem Boyutu:** İstek başına işlenecek sayfa sayısını belirtin (tek istekle işleme için 0 olarak ayarlayın).
-- **Satır İçi Görsel Betimlemeleri:** Belge metni çıkarılırken görseller için satır içi açıklamaları açıp kapatın.
-- **Sayfa Numaralarını Dışa Aktar:** Çok sayfalı belge çıktılarında sayfa numaralarını ve ayırıcıları eklemeyi açıp kapatın.
+- **Satır İçi Görsel Betimlemeleri:** Belge metni çıkarılırken satır içi görsel açıklamalarını açıp kapatın.
+- **Sayfa Numaralarını Dışa Aktar:** Çok sayfalı belge çıktılarında sayfa numaralarını ve ayırıcıları açıp kapatın.
 - **TTS Sesi:** Ses oluşturma için kullanılacak varsayılan ses stilini seçin.
 - **Belgeleri Geçmişe Kaydet:** Açık belgeleri Geçmiş listesinde saklayın; önbelleğe alınmış OCR metni ve devam verileri kaydedilmeye devam eder.
 
@@ -59,7 +66,7 @@ Not: Bu sekme yalnızca **Google Gemini** (veya Gemini uyumlu bir Özel sağlay�
 
 - **Video Parça Boyutu:** Sesli Betimleme oluşturulurken kullanılacak bölüm süresini dakika cinsinden belirleyin (tüm dosyayı işlemek için 0 olarak ayarlayın).
 - **Karakter Listesi Ekle:** Karakter sözlüğünü ilk altyazı girdisi olarak ekleme seçeneği.
-- **Yapay Zekâ Sorumluluk Reddi Ekle:** Video SRT altyazılarının başına yapay zekâ tarafından oluşturulduğunu belirten bir sorumluluk reddi metni ekleme seçeneği.
+- **Yapay Zekâ Sorumluluk Reddi Ekle:** Video SRT altyazılarının başına bir yapay zekâ sorumluluk reddi ekleme seçeneği.
 - **Karakter Sözlüğü ve Dizi Yönetimi:** Dizi başına karakter adlarını, fiziksel tanımlarını ve rollerini ekleyin, düzenleyin, içe aktarın veya yönetin — yapay zeka, keşfedilen karakterleri otomatik olarak sözlüğünüzle eşleştirir ve daha fazla bölüm analiz ettikçe yenilerini birleştirir. Manuel notlarınız her zaman yapay zeka güncellemelerine göre öncelikli olarak korunurken, fiziksel betimlemeler bölümler arasında güncel kalır.
 
 ### 1.7 CAPTCHA Sekmesi
@@ -67,30 +74,30 @@ Not: Bu sekme yalnızca **Google Gemini** (veya Gemini uyumlu bir Özel sağlay�
 - **Görsel CAPTCHA Çözücüyü Etkinleştir:** Görsel doğrulama sınamalarının (hCaptcha, reCAPTCHA) otomatik olarak çözülmesini açıp kapatın.
 - **Metin CAPTCHA Yöntemi:** **Gezgin Nesnesi (Navigator Object)** veya **Tam Ekran** yakalama yöntemlerinden birini seçin.
 
-### 1.8 İstemler (Prompts) Sekmesi
+### 1.8 İstemler Sekmesi
 
-- **İstemleri Yönet:** Varsayılan sistem istemlerini özelleştirebileceğiniz veya dinamik değişkenler (ör. `[selection]`, `[screen_fg_obj]`) kullanarak kullanıcı tanımlı istemler oluşturabileceğiniz, düzenleyebileceğiniz, yeniden sıralayabileceğiniz ve önizleyebileceğiniz özel bir iletişim kutusunu açar.
-- **Özel İstem Kısayolları:** Doğrudan İstem Yöneticisi'nde herhangi bir özel istem için özel bir kısayol tuşu atayın. Bunları kaydetmek için tuşlara basın; tek tuşlar Komut Katmanı içinde (ve genel olarak "NVDA + Shift + tuş" olarak) çalıştırılırken, "Kontrol + Shift + 1" gibi kombinasyonlar genel olarak kendi başlarına çalışır.
+- **İstemleri Yönet:** Varsayılan sistem istemlerini özelleştirebileceğiniz veya dinamik değişkenler (ör. `[selection]`, `[screen_fg_obj]`, `[currentURL]`, `[text]`) kullanarak kullanıcı tanımlı istemler oluşturabileceğiniz, düzenleyebileceğiniz, yeniden sıralayabileceğiniz ve önizleyebileceğiniz özel bir iletişim kutusunu açar.
+- **Özel İstem Kısayolları:** Doğrudan İstem Yöneticisi'nde herhangi bir özel istem için özel bir kısayol tuşu atayın. Bunları kaydetmek için tuşlara basın; tek tuşlar Komut Katmanı içinde (ve genel olarak `NVDA + Shift + tuş` olarak) çalıştırılırken, `Control + Shift + 1` gibi kombinasyonlar genel olarak kendi başlarına çalışır.
 - **İstem Başına Geri Bildirim Davranışı:** Her bir isteğin sonucunu nasıl göstereceğini ayrı ayrı seçin (Genel ayar, Panoya kopyala, Doğrudan Çıktı / NVDA mesajı, Panoya kopyala + Doğrudan Çıktı veya Sohbet penceresi).
 
 ### 1.9 Gelişmiş Sekmesi ve Genel Günlük Kaydı
 
-Genel eklenti günlük kaydı ayarlarını yapılandırmak için **Gelişmiş** sekmesine gidin:
+Genel eklenti günlük kaydını yapılandırmak için **Gelişmiş** sekmesine gidin:
 
-- **Özel günlük dosyasını etkinleştir:** Eklentinin tüm modüllerindeki işlemler, API trafiği ve hataların ayrı bir dosyaya (`vision_assistant.log`) kaydedilmesini açıp kapatır.
+- **Özel günlük dosyasını etkinleştir:** Eklentinin tüm modüllerindeki tüm operasyonel olayların, API trafiğinin ve hataların ayrı bir dosyaya (`vision_assistant.log`) kaydedilmesini açıp kapatır.
 - **Günlük Düzeyi:** Ayrıntı düzeyini **Hata Ayıklama (Tüm Ayrıntılar)**, **Bilgi (Genel Bilgiler)**, **Uyarı (Yalnızca Uyarılar)** ve **Hata (Yalnızca Hatalar)** seçenekleri arasından belirleyin.
 - **Günlükleri Saklama Süresi:** Eski günlük kayıtlarının otomatik olarak temizlenmesi için saklama süresini ayarlayın (1 saat ile 90 gün arasında).
-- **Günlük Yönetim Denetimleri:** NVDA'yı yeniden başlatmadan veya standart NVDA günlüklerine müdahale etmeden günlük verilerini incelemek ya da temizlemek için **Günlük Dosyasını Aç**, **Günlük Klasörünü Aç** veya **Günlük Dosyasını Temizle** seçeneklerini kullanın.
+- **Günlük Yönetim Denetimleri:** NVDA'yı yeniden başlatmadan veya standart NVDA günlüklerine müdahale etmeden günlük verilerini doğrudan incelemek ya da temizlemek için **Günlük Dosyasını Aç**, **Günlük Klasörünü Aç** veya **Günlük Dosyasını Temizle** seçeneklerini kullanın.
 - **Birleşik Veri Dizini:** Tüm eklenti veri dosyaları (geçmiş, seriler, etiketler, OCR ilerlemesi, önbellekler ve günlükler) NVDA yapılandırma dizininizdeki tek bir `VisionAssistant` klasöründe saklanır; bu da her şeyi düzenli tutar ve manuel yedeklemeleri zahmetsiz hale getirir.
 
 ### 1.10 Ayarları Yedekleme ve Geri Yükleme
 
-**Gelişmiş** sekmesi aynı zamanda **Yedekle ve Geri Yükle** bölümünü de içerir:
+**Gelişmiş** sekmesi ayrıca bir **Yedekle ve Geri Yükle** bölümü içerir:
 
 - **Yedekleme:** Yapılandırmanızı tek bir JSON dosyasına kaydeder. Tıkladığınızda nelerin dahil edileceğini seçersiniz: **Her şey** (ayarlar, özel etiketler, OCR ilerleme durumu ve geçmiş) veya **Yalnızca Ayarlar**.
-- **Geri Yükle:** Yapılandırmanızı ve verilerinizi istediğiniz zaman, herhangi bir makineye veya NVDA'yı yeniden yükledikten sonra geri yüklemek için önceden kaydedilmiş bir yedeklemeyi yükler. Geri yükleme işlemi tüm mevcut ayarlarınızın ve verilerinizin yerini alacağından, önce sizden onaylamanız istenecektir.
+- **Geri Yükle:** Yapılandırmanızı ve verilerinizi istediğiniz zaman, herhangi bir makinede veya NVDA'yı yeniden yükledikten sonra geri yüklemek için önceden kaydedilmiş bir yedeklemeyi yükler. Geri yükleme işlemi mevcut tüm ayarlarınızın ve verilerinizin yerini alacağından, önce bunu onaylamanız istenecektir.
 
-## 2. Gemini API Anahtar Yöneticisi
+## 2. Komut Katmanı ve Kısayollar
 
 **aistudio.google.com** adresinde bir Gemini API anahtarı oluşturmak, eklentinin en zor adımıydı. Ekran okuyucu kullanıldığında sayfalar kafa karıştırıcıydı ve bazı kişiler hiç anahtar oluşturamıyordu. **Gemini API Anahtar Yöneticisi** bu sorunu çözüyor. Komut Katmanında **G** tuşuna basın veya **NVDA Menüsü > Tercihler > Ayarlar > Profesyonel Görsel Asistan > Bağlantı** yolunu izleyerek **Gemini API Anahtarı Al...** seçeneğine tıklayın.
 
@@ -101,52 +108,52 @@ Genel eklenti günlük kaydı ayarlarını yapılandırmak için **Gelişmiş** 
 - **Anahtar silme:** **Anahtar Sil...** seçeneği, seçilen projede bulunan anahtarları gösterir, hangisini kaldırmak istediğinizi sorar ve silmeden önce onayınızı ister. Bir tuşu silmek, o tuşu eklentinin tuş listesinden de kaldırır, böylece hiçbir bozuk tuş kullanım listesinde kalmaz. Eklenti dışında oluşturulan anahtarlar da, hesabınızın ilgili projede yetkiye sahip olması koşuluyla silinebilir.
 - **Oturum Kapatma:** **Oturum Kapatma**, bilgisayarınızda kayıtlı oturum açma bilgilerini siler, böylece istediğiniz zaman başka bir hesaba geçebilirsiniz.
 
-## 3. Komut Katmanı ve Kısayollar
+## 3. Sohbet ve Geçmiş
 
 Klavye çakışmalarını önlemek için bu eklenti bir **Komut Katmanı** kullanır.
 
 1. Katmanı etkinleştirmek için **NVDA + Shift + V** (Ana Tuş) kombinasyonuna basın (bir bip sesi duyarsınız).
 2. Tuşları bırakın ve ardından aşağıdaki tek tuşlardan birine basın:
 
-| Anahtar            | İşlev                             | Açıklama                                                                                                                                                                                                                                                                                                 |
-| ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Shift + A**      | **Dosya İşleme Düzeltmeleri**     | **Otonom Operasyon:** Yapay zekaya ekranınızda bir görev gerçekleştirmesini söyleyin. Tekrar basıldığında devam eden işlemler anında durdurulur.                                                                                                         |
-| **E**              | **Kullanıcı Arayüzü Gezgini**     | **Etkileşimli Tıklama:** Herhangi bir uygulamadaki kullanıcı arayüzü öğelerini tanımlar ve tıklar.                                                                                                                                                                       |
-| **T**              | Akıllı Çeviri                     | Dolaşım imleci altındaki metni veya seçimi çevirir.                                                                                                                                                                                                                                      |
-| **Shift + T**      | Panodan Çeviri                    | Panodaki içeriği çevirir.                                                                                                                                                                                                                                                                |
-| **R**              | Metin İyileştirici                | Özetleme, dilbilgisi düzeltme, açıklama veya **Özel İstemler** çalıştırır.                                                                                                                                                                                                               |
-| **V**              | Nesne Görsel Analizi              | Mevcut dolaşım nesnesini betimler.                                                                                                                                                                                                                                                       |
-| **O**              | Tam Ekran Görsel Analizi          | Tüm ekran düzenini ve içeriğini analiz eder.                                                                                                                                                                                                                                             |
-| **Shift + V**      | Çevrim İçi Video Analizi          | **YouTube**, **Instagram**, **TikTok** veya **Twitter (X)** videolarını analiz eder.                                                                                                                                                                                  |
-| **Control + V**    | Yerel Video Kaydı                 | Ekranınızın sessiz bir videosunu kaydeder ve eylemleri ve düzeni analiz eder.                                                                                                                                                                                                            |
-| **D**              | Belge Okuyucu                     | Sayfa aralığı seçimi olan PDF ve görseller için gelişmiş okuyucu.                                                                                                                                                                                                                        |
-| **F**              | **Akıllı Dosya Eylemi**           | Seçilen görüntü, PDF veya TIFF dosyalarından bağlama duyarlı tanıma.                                                                                                                                                                                                                     |
-| **M**              | Medya Yazıya Dökme ve Dublaj      | Ses/video dosyalarını (MP3, WAV, MP4 vb.) hedef dilinize yazıya döker veya dublajını oluşturur.                                                                                                                                                       |
-| **C**              | CAPTCHA Çözücü                    | CAPTCHA’ları yakalar ve çözer (Kamu portalları desteklenir).                                                                                                                                                                                                          |
-| **Shift + C**      | Doğrudan Sohbet                   | Yapay zekâ ile doğrudan metin tabanlı bir sohbet arayüzü açar.                                                                                                                                                                                                                           |
-| **S**              | Akıllı Dikte                      | Konuşmayı metne dönüştürür. Başlatmak için basın, durdurmak/yazmak için tekrar basın.                                                                                                                                                                                    |
-| **Control + T**    | Sesli Çeviri                      | Dil ayarlarınıza göre konuşmayı yazıya döker, çevirir ve sonucu yazar.                                                                                                                                                                                                                   |
-| **Kontrol+L**      | **Live Assistant**                | **Gerçek Zamanlı Yardımcı Pilot (yalnızca Gemini):** Yapay zeka asistanıyla canlı sesli ve ekran görüşmesini başlatır veya bitirir.                                                                                                                   |
-| **Control+A**      | **Canlı Operatör**                | **Otonom Bilgisayar Kontrolü (Yalnızca Gemini):** Ekranınızı ve eylemlerinizi yapay zekaya devretmek için canlı bir operatör oturumu başlatır veya sonlandırır.                                                                                       |
-| **G**              | **Gemini API Anahtar Yöneticisi** | **Web bağlantısı olmadan API anahtarınızı oluşturun (yalnızca Gemini):** Bilgisayarınızın ihtiyaç duyduğu şeyleri ayarlayan, oturum açmak için tarayıcıyı açan ve seçtiğiniz proje için bir anahtar oluşturan, kopyalayan veya silen yöneticiyi açar. |
-| **I**              | Durum Raporlaması                 | Geçerli durumu bildirir (ör. "Taranıyor...", "Boşta").                                                                                                                                                |
-| **L**              | **Nesne Etiketleme**              | **Anlamsal Yapay Zekâ Etiketleme:** Odaklanılan geçerli nesneyi veya simgeyi kalıcı olarak etiketler.                                                                                                                                                                    |
-| **Shift + L**      | **Etiketleri Yönet/Tara**         | Etiket Yöneticisini açar (etiketler varsa) veya uygulamayı adsız öğelere karşı tarar.                                                                                                                                                                                 |
-| **U**              | Güncellemeleri Denetle            | Eklentinin en son sürümü için GitHub'ı manuel olarak kontrol eder.                                                                                                                                                                                                                       |
-| **Aralık**         | Son Sonucu Çağır                  | Son yapay zekâ yanıtını inceleme veya devam için sohbet penceresinde gösterir.                                                                                                                                                                                                           |
-| **H**              | Komut Yardımı                     | Komut katmanındaki tüm kısayolların listesini gösterir.                                                                                                                                                                                                                                  |
-| **Kontrol + H**    | **Geçmiş**                        | Tür filtreleri ve Sil/Temizle seçenekleriyle geçmiş sohbetlerinizi ve belgelerinizi listeleyen Geçmiş iletişim kutusunu açar.                                                                                                                                                            |
-| **Alt + S**        | Ayarlar                           | Profesyonel Görsel Asistan Ayarları iletişim kutusunu açar.                                                                                                                                                                                                                              |
-| **Alt + Q**        | Tükenen Kota Anahtarları Raporu   | Günlük kotasını aşan Gemini API anahtarlarının sayısını, hangi modellerin etkilendiğini ve sıfırlanma sürelerini bildirir.                                                                                                                                                               |
-| **Alt + M**        | Yönlendirme Denetimi              | Özel görevler için gelişmiş yönlendirmede o anda seçili olan yapay zeka modellerini bildirir (varsayılanları atlar).                                                                                                                                                  |
-| **Yukarı / Aşağı** | Hızlı Ayarlar Gezintisi           | Hızlı ayar kategorileri arasında geçiş yapar (Sağlayıcı, Model, Çıktı)... arasında dolaşır.                                                                                                                           |
-| **Sol / Sağ**      | Hızlı Ayarı Değiştir              | O anda seçili olan hızlı ayarın değerini değiştirir.                                                                                                                                                                                                                                     |
+| Anahtar                 | İşlev                                                                                                                                              | Açıklama                                                                                                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shift + A**           | **Anonim Destekçi** (`UQDd...CnMY`)                                                                                             | **Otonom Operasyon:** Yapay zekaya ekranınızda bir görev gerçekleştirmesini söyleyin. Tekrar basıldığında devam eden işlemler anında durdurulur.                                                                                                |
+| **E**                   | **Kullanıcı Arayüzü Gezgini**                                                                                                                      | **Etkileşimli Tıklama:** Herhangi bir uygulamadaki kullanıcı arayüzü öğelerini tanımlar ve tıklar.                                                                                                                                                              |
+| **T**                   | Akıllı Çeviri                                                                                                                                      | Dolaşım imleci altındaki metni veya seçimi çevirir.                                                                                                                                                                                                                             |
+| **Shift + T**           | Panodan Çeviri                                                                                                                                     | Panodaki içeriği çevirir.                                                                                                                                                                                                                                                       |
+| **R**                   | Metin İyileştirici                                                                                                                                 | Özetleme, dilbilgisi düzeltme, açıklama veya **Özel İstemler** çalıştırır.                                                                                                                                                                                                      |
+| **V**                   | Nesne Görsel Analizi                                                                                                                               | Mevcut dolaşım nesnesini betimler.                                                                                                                                                                                                                                              |
+| **O**                   | Tam Ekran Görsel Analizi                                                                                                                           | Tüm ekran düzenini ve içeriğini analiz eder.                                                                                                                                                                                                                                    |
+| **Shift + V**           | Çevrim İçi Video Analizi                                                                                                                           | **YouTube**, **Instagram**, **TikTok** veya **Twitter (X)** videolarını analiz eder.                                                                                                                                                                         |
+| **Control + V**         | Yerel Video Kaydı                                                                                                                                  | Ekranınızın sessiz bir videosunu kaydeder ve eylemleri ve düzeni analiz eder.                                                                                                                                                                                                   |
+| **D**                   | Belge Okuyucu                                                                                                                                      | Sayfa aralığı seçimi olan PDF ve görseller için gelişmiş okuyucu.                                                                                                                                                                                                               |
+| **F**                   | **Akıllı Dosya Eylemi**                                                                                                                            | Seçilen görüntü, PDF veya TIFF dosyalarından bağlama duyarlı tanıma.                                                                                                                                                                                                            |
+| **M**                   | Medya Yazıya Dökme ve Dublaj                                                                                                                       | Ses/video dosyalarını (MP3, WAV, MP4 vb.) hedef dilinize yazıya döker veya dublajını oluşturur.                                                                                                                                              |
+| **C**                   | CAPTCHA Çözücü                                                                                                                                     | CAPTCHA’ları yakalar ve çözer (Kamu portalları desteklenir).                                                                                                                                                                                                 |
+| **Shift + C**           | Doğrudan Sohbet                                                                                                                                    | Yapay zekâ ile doğrudan metin tabanlı bir sohbet arayüzü açar.                                                                                                                                                                                                                  |
+| **S**                   | Akıllı Dikte                                                                                                                                       | Konuşmayı metne dönüştürür. Başlatmak için basın, durdurmak/yazmak için tekrar basın.                                                                                                                                                                           |
+| **Control + T**         | Sesli Çeviri                                                                                                                                       | Dil ayarlarınıza göre konuşmayı yazıya döker, çevirir ve sonucu yazar.                                                                                                                                                                                                          |
+| **Kontrol+L**           | **Live Assistant**                                                                                                                                 | **Gerçek Zamanlı Yardımcı Pilot (yalnızca Gemini):** Yapay zeka asistanıyla canlı sesli ve ekran görüşmesini başlatır veya bitirir.                                                                                                          |
+| **Güncelleme Ayarları** | **Yapay Zeka Operatörü**                                                                                                                           | **Otonom Bilgisayar Kontrolü (Sadece Gemini):** Operatörün bilgisayar üzerinden isteklerinizi yerine getirdiği canlı sesli görüşmeyi başlatır veya sonlandırır.                                                                              |
+| **Geçmiş**              | HCaptcha ve reCAPTCHA gibi karmaşık görsel doğrulamaları otomatik olarak çözmeye çalışarak erişilebilirliği önemli ölçüde artırır. | **Web bağlantısı olmadan API anahtarınızı oluşturun (yalnızca Gemini):** Bilgisayarınızın gereksinimlerini ayarlayan yöneticiyi açar, oturum açmak için tarayıcıyı açar ve seçtiğiniz proje için bir anahtar oluşturur, kopyalar veya siler. |
+| **I**                   | Durum Raporlaması                                                                                                                                  | Geçerli durumu bildirir (ör. “Taranıyor…”, “Boşta”).                                                                                                                                                                                         |
+| **L**                   | **Nesne Etiketleme**                                                                                                                               | **Anlamsal Yapay Zeka Etiketleme:** Odaklanılan geçerli öğeyi/simgeyi kalıcı olarak etiketler.                                                                                                                                                                  |
+| **Shift + L**           | **Etiketleri Yönet/Tara**                                                                                                                          | Etiket Yöneticisini açar (etiketler varsa) veya uygulamayı adsız öğelere karşı tarar.                                                                                                                                                                        |
+| **U**                   | Güncellemeleri Denetle                                                                                                                             | Eklentinin en son sürümü için GitHub’ı manuel olarak kontrol eder.                                                                                                                                                                                                              |
+| **Aralık**              | Sonucu Hatırla                                                                                                                                     | Son yapay zekâ yanıtını inceleme veya devam için sohbet penceresinde gösterir.                                                                                                                                                                                                  |
+| **H**                   | Komut Yardımı                                                                                                                                      | Komut katmanındaki tüm kısayolların listesini gösterir.                                                                                                                                                                                                                         |
+| **Kontrol + H**         | **Durum Bildirimi**                                                                                                                                | Tür filtreleri ve Sil/Temizle seçenekleriyle geçmiş sohbetlerinizi ve belgelerinizi listeleyen Geçmiş iletişim kutusunu açar.                                                                                                                                                   |
+| **Alt + S**             | Ayarlar                                                                                                                                            | Profesyonel Görsel Asistan Ayarları iletişim kutusunu açar.                                                                                                                                                                                                                     |
+| **Alt + Q**             | Kota Tükenmiş Anahtarlar Raporu                                                                                                                    | Günlük kotasını aşan Gemini API anahtarlarının sayısını ve sıfırlama sürelerini bildirir.                                                                                                                                                                                       |
+| **Alt + M**             | Yönlendirme Denetimi                                                                                                                               | Gelişmiş yönlendirme işlemlerinde şu anda seçili olan yapay zeka modellerini raporlar.                                                                                                                                                                                          |
+| **Yukarı / Aşağı**      | Hızlı Ayarlar Dolaşımı                                                                                                                             | Katman içindeki hızlı ayar kategorileri (Sağlayıcı, Model vb.) arasında dolaşır.                                                                                                                                                             |
+| **Sol / Sağ**           | Hızlı Ayarı Değiştir                                                                                                                               | O anda seçili olan hızlı ayarın değerini değiştirir.                                                                                                                                                                                                                            |
 
-## 4. Sohbet ve Geçmiş
+## 5. Video Analizi ve Sesli Betimleme
 
 Sohbet pencereleri ve Geçmiş iletişim kutusu tüm özelliklerde çalışır; böylece konuşmaları gözden geçirebilir ve kaldığınız yerden devam edebilirsiniz.
 
-### 4.1 Sohbet Penceresi Kısayolları
+### 3.1 Sohbet Penceresi Kısayolları
 
 Bir sohbet penceresi açıkken (Doğrudan Sohbet, belge sohbeti, hassaslaştırma ve benzeri), konuşmayı aşağıdakilerle inceleyebilirsiniz:
 
@@ -154,26 +161,26 @@ Bir sohbet penceresi açıkken (Doğrudan Sohbet, belge sohbeti, hassaslaştırm
 - **Alt + Yukarı:** Önceki mesajı okuyun.
 - **Alt + C:** Geçerli mesajı kopyalayın.
 
-### 4.2 Geçmiş (Kontrol + H)
+### 3.2 Geçmiş (Kontrol + H)
 
 Türe göre filtrelenebilen (Tümü / Sohbetler / Belgeler) geçmiş sohbetlerinizi ve belgelerinizi içeren **Geçmiş** iletişim kutusunu açmak için Komut Katmanında **Control + H** tuşlarına basın. Otomatik olarak yeniden eklenen ekli dosyalar da dahil olmak üzere sohbete devam etmek için bir sohbet açın veya bir belge açıp okumaya devam edin. Herhangi bir öğeyi kaldırmak için **Sil**'e veya listeyi boşaltmak için **Tümünü Temizle**'ye basın. Belgeler için Sil, yalnızca geçmiş kaydını mı yoksa belgenin önbelleğe alınmış OCR metnini de temizleyip bir sonraki açılışta sıfırdan taramasını mı istediğinizi sorar; seçiminizi hatırlamak için **Bir daha sorma** seçeneği bulunur.
 
 Listede nelerin hatırlanacağını da seçebilirsiniz. **Sohbetleri geçmişe kaydet** (Bağlantı sekmesi) ve **Belgeleri geçmişe kaydet** (Belge Okuyucu sekmesi) seçenekleri varsayılan olarak açıktır ve her ikisi de Hızlı Ayarlar'da değiştirilebilir. Belge seçeneği yalnızca Geçmiş girişini etkiler; önbelleğe alınmış OCR metni ve devam verileri her zaman saklanır.
 
-## 5. Yapay Zekâ Operatörü - Otonom Bilgisayar Kontrolü
+## 4. Yapay Zekâ Operatörü - Otonom Bilgisayar Kontrolü
 
 **Yapay Zekâ Operatörü**, Profesyonel Görsel Asistan'ı pasif bir okuyucudan bilgisayarınızla sizin adınıza etkileşim kurabilen aktif bir asistana dönüştürür. Ekranı betimlemesini isteyebilir, gördükleri hakkında sorular sorabilir veya hatta kontrolü devralmasını sağlayabilirsiniz; düğmelere tıklayabilir, öğeleri sürükleyebilir, metin yazabilir ve doğal dil komutlarını kullanarak uygulamalar arasında dolaşabilir.
 
 En büyük avantajı ne mi? Tamamen erişilemez yazılımlarda kusursuz şekilde çalışır. Özel bir uygulamada, uzak masaüstünde veya ekran okuyucunuzun tamamen sustuğu bir web sitesinde takılıp kaldıysanız, operatör için bu bir sorun değildir. Çünkü ekranı görsel olarak "gördüğü" için erişilebilirlik etiketi bulunmayan öğeleri bulabilir, okuyabilir ve onlarla etkileşim kurabilir.
 
-### 5.1 Nasıl Çalışır
+### 4.1 Nasıl Çalışır
 
 1. **NVDA + Shift + V** tuşlarına basın, ardından Yapay Zekâ Operatörü iletişim kutusunu açmak için **Shift + A** tuşuna basın (veya doğrudan kısayolu kullanın).
 2. Yapmak istediğiniz işlemi düz bir dille yazın (örneğin, "Kaydet düğmesine tıkla", "Hata iletisinde ne yazıyor?" veya "Dosyanın adını final.pdf olarak değiştir").
 3. Yapay zekâ ekranınızı analiz edecek, ilgili öğeleri belirleyecek ve işlemi gerçekleştirecek veya yanıtı sağlayacaktır. Bir görev birden fazla adım gerektiriyorsa, operatör görev tamamlanana kadar çalışmaya devam eder.
 4. Devam eden bir işlemi anında durdurmak için istediğiniz zaman tekrar **Shift + A** tuşuna basın.
 
-### 5.2 Desteklenen Eylemler
+### 4.2 Desteklenen Eylemler
 
 Operatör çok çeşitli komutları anlayabilir:
 
@@ -187,13 +194,13 @@ Operatör çok çeşitli komutları anlayabilir:
 - **Tuş Basımı:** "Enter tuşuna bas", "Tab tuşuna bas", "Escape tuşuna bas"
 - **Çok Adımlı Görevler:** "Dosya Gezgini'ni aç, raporu bul ve adını final.pdf olarak değiştir"
 
-### 5.3 Önemli Notlar
+### 4.3 Önemli Notlar
 
 - **⚠️ API Kullanım Uyarısı:** Operatörün ekranda tam olarak neler olduğunu "görebilmesi" gerektiğinden, her adımda yüksek çözünürlüklü bir ekran görüntüsü gönderilir. Sık kullanım, standart metin tabanlı özelliklere kıyasla API kotanızı çok daha hızlı tüketecektir.
 - **Yönetici Uygulamaları:** NVDA yönetici ayrıcalıklarıyla çalışmıyorsa, operatör yükseltilmiş izinler gerektiren pencerelerle etkileşim kuramayabilir. Bu, Windows'un güvenlik sınırlamasıdır, eklentideki bir hata değildir.
 - **En İyi Uygulamalar:** En iyi sonuçlar için açık ve belirgin komutlar verin. "Formun altındaki mavi Gönder düğmesine tıkla" komutu, yalnızca "Düğmeye tıkla" demekten neredeyse her zaman daha iyi sonuç verir.
 
-### 5.4 Canlı Operatör (Kontrol+A)
+### 4.4 Canlı Operatör (Kontrol+A)
 
 Canlı Asistan, Profesyonel Görsel Asistan'ı gerçek zamanlı, etkileşimli bir yardımcı pilota dönüştürür.
 _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu Özel sağlayıcılara özeldir.)_
@@ -205,13 +212,13 @@ _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu Özel sağlayıcıla
 - **Durdurma:** Geçerli görevi iptal etmek için Canlı Asistan penceresinde **Operatör eylemini durdur** düğmesine basın.
 - **Ayarlar:** Operatörün kendi talimatı, Komut Yöneticisi'nde (**Canlı**, **Canlı Operatör Talimatı** bölümü) düzenlenebilir. **Canlı Doğrudan Çıktı (Penceresiz)** seçeneği Hızlı Ayarlar'da da mevcuttur.
 
-## 6. Video Analizi ve Sesli Betimleme
+## 6. Video Analizi, Sesli Betimleme ve Diyalog Altyazıları
 
-> **Not:** Video Analizi ve Sesli Betimleme özellikleri yalnızca **Google Gemini** sağlayıcısı tarafından desteklenmektedir. Eklenti ayarlarında etkin sağlayıcınızın Google Gemini olarak ayarlandığından emin olun.
+> **Not:** Video Analizi, Sesli Betimleme ve Diyalog Altyazıları özellikleri tamamen **Google Gemini** sağlayıcısı tarafından desteklenmektedir. Eklenti ayarlarında etkin sağlayıcınızın Google Gemini olarak ayarlandığından emin olun.
 
-Profesyonel Görsel Asistan, özellikle kör kullanıcılar için tasarlanmış güçlü video işleme yetenekleri sunar. Hem çevrim içi videoları hem de yerel ekran kayıtlarını analiz ederek son derece ayrıntılı görsel betimlemeler sağlayabilir ve profesyonel Sesli Betimleme betikleri (SRT) oluşturabilir.
+Profesyonel Görsel Asistan, özellikle kör kullanıcılar için tasarlanmış güçlü video işleme yetenekleri sunar. Hem çevrimiçi videoları hem de yerel ekran kayıtlarını analiz ederek son derece ayrıntılı görsel Betimlemeler sunabilir, konuşma diyalog alt yazıları oluşturabilir ve profesyonel Sesli Betimleme (SRT) senaryoları hazırlayabilir.
 
-### 6.1 Yerel Ekran Kaydı (Kontrol + V)
+### 5.1 Yerel Ekran Kaydı (Kontrol + V)
 
 Ekranınızda sessiz bir video, animasyon veya eğitim videosuyla karşılaşırsanız, bunu doğrudan kaydedebilirsiniz:
 
@@ -220,7 +227,7 @@ Ekranınızda sessiz bir video, animasyon veya eğitim videosuyla karşılaşır
 3. Kaydı durdurmak için tekrar **Control + V** tuşlarına basın.
 4. Yapay zekâ daha sonra kaydedilen video bölümünü analiz edecek ve sahne, karakterler ve eylemler hakkında son derece ayrıntılı bir betimleme sunacaktır.
 
-### 6.2 Video Analizi (Shift + V)
+### 5.2 Video Analizi (Shift + V)
 
 Hem yerel video dosyalarını hem de çevrim içi videoları analiz edebilirsiniz. Windows Gezgini'nde bir yerel video dosyası seçin veya çevrim içi bir video bağlantısını panonuza kopyalayın. Ayrıca herhangi bir yerde (örneğin bir medya oynatıcısının içinde) **Shift + V** tuşlarına basarak bir video dosyası seçebileceğiniz veya bir URL'yi el ile yapıştırabileceğiniz bir iletişim kutusu açabilirsiniz.
 
@@ -228,7 +235,7 @@ Hem yerel video dosyalarını hem de çevrim içi videoları analiz edebilirsini
 - Yapay zekâ yerel dosyayı veya URL'yi otomatik olarak algılayacak, videoyu işleyecek ve kapsamlı bir görsel betimleme ile sesli özet sunacaktır.
 - **48 Saatlik Video Dosyası Önbellekleme**: Gemini'ye yüklenen videolar artık 48 saat boyunca önbelleğe alınır! Aynı videoyu yeniden yüklemeden SRT veya MP3 çıktıları oluşturabilirsiniz; NVDA'yı yeniden başlattıktan sonra bile. Önbellek API anahtarına göre tutulur ve API anahtarınız değiştiğinde otomatik olarak geçersiz kılınır.
 
-### 6.3 Sesli Betimleme Oluşturma (SRT)
+### 5.3 Sesli Betimleme Oluşturma (SRT)
 
 Daha yapılandırılmış bir deneyim için eklenti, standart SubRip (SRT) biçiminde profesyonel Sesli Betimleme betikleri oluşturabilir.
 
@@ -238,7 +245,16 @@ Daha yapılandırılmış bir deneyim için eklenti, standart SubRip (SRT) biçi
 - **Nasıl Kullanılır:** Oluşturulan altyazıyı dinlemek için `.srt` dosyasını video dosyanızla aynı klasöre yerleştirin ve tam olarak aynı adı verin. Ardından medya oynatıcınızı (örneğin VLC veya PotPlayer), oynatma sırasında altyazı metnini doğrudan ekran okuyucunuza veya TTS motorunuza yönlendirecek şekilde yapılandırın.
 - **Geliştirilmiş Video Kaydetme Deneyimi**: SRT veya MP3 dosyalarını kaydederken dosya iletişim kutusu artık videoyu ister dosya iletişim kutusundan ister Dosya Gezgininden **Shift+V** ile açmış olun, varsayılan olarak kaynak videonun klasöründe açılıyor.
 
-### 6.4 Senkronize Sesli Anlatım (MP3 Dışa Aktarma)
+### 6.4 Diyalog Altyazıları Oluşturma (SRT)
+
+Eğer sadece insanların ne söylediğini görsel sahne açıklamaları olmadan takip etmek istiyorsanız, standart SRT formatında temiz diyalog altyazıları oluşturabilirsiniz:
+
+- **Konuşma Transkripsiyonu:** Yapay zeka tamamen konuşulanlara odaklanarak, tüm video boyunca konuşmaları ve diyalogları doğal, cümle cümle zamanlamayla yakalar.
+- **Altyazıları Çevir:** Altyazı oluşturmayı seçtiğinizde, **Altyazıları çevir** seçeneğini işaretleyin ve yabancı dildeki diyalogları tercih ettiğiniz dile otomatik olarak çevirmek için dilinizi seçin.
+- **Otomatik Eşleştirme Adı:** Kaydetme iletişim kutusu, orijinal videonuzla tamamen aynı adı ve klasörü otomatik olarak önerir; böylece VLC veya PotPlayer gibi medya oynatıcılar, videoyu açtığınızda altyazı parçasını hemen algılar.
+- **Özelleştirilebilir Talimatlar:** Altyazıların biçimlendirilmesini veya ifade şeklini, Ayarlar'daki **Talimatlar** sekmesinin altındaki **Video** bölümünde bulunan **Diyalog Altyazı Oluşturma (SRT)** kısmındaki Talimat Yöneticisi'nden ayarlayabilirsiniz.
+
+### 6.5 Senkronize Sesli Anlatım (MP3 Dışa Aktarma)
 
 Eklenti yalnızca metin tabanlı SRT dosyaları oluşturmakla kalmaz, aynı zamanda betimlemeleri konuşmaya dönüştürüp videoyla birleştirerek eksiksiz bir Sesli Betimleme üretim aracı olarak çalışır. Artık, son derece gerçekçi ve sınırsız sesli anlatım oluşturmak için Gemini Live API'sini kullanan **Gemini Live TTS**'yi ses motoru olarak seçebilirsiniz. Yerel video dosyaları için MP3 oluştururken birden fazla karıştırma modu kullanılabilir:
 
@@ -246,7 +262,7 @@ Eklenti yalnızca metin tabanlı SRT dosyaları oluşturmakla kalmaz, aynı zama
 - **Genişletilmiş AD (Sesi Duraklat):** Motor, betimlemeler sırasında videonun orijinal sesini duraklatır ve böylece ne orijinal diyaloğun ne de yapay zekâ anlatımının tek bir kelimesini bile kaçırmazsınız. Sessizlik tespiti artık, doğal diyalog duraklamalarını müzik ve arka plan gürültüsünden ayırt etmek için hassas zamanlama sağlayan **Silero VAD** nöral modelini kullanıyor (tıpkı ffmpeg ve eSpeak gibi, ilk kullanımda otomatik olarak indiriliyor).
 - **YouTube Videoları:** YouTube kaynakları için (yerel olarak indirilmeyen videolar), MP3 dışa aktarma yalnızca eşzamanlı yapay zekâ ses parçasını içerir, arka plan video sesi bulunmaz.
 
-## 7. Medya Yazıya Dökme ve Dublaj (M)
+## 7. Gelişmiş Belge ve Görüntü Okuyucu
 
 Ses Yazıya Dökme özelliği, hem ses hem de video dosyalarını (MP3, WAV, MP4, MKV vb.) destekleyecek şekilde tamamen yeniden geliştirilmiştir. Bir medya dosyası seçmek ve aşağıdaki 3 farklı çalışma modundan birini kullanmak için Komut Katmanında **M** tuşuna basın:
 
@@ -254,9 +270,9 @@ Ses Yazıya Dökme özelliği, hem ses hem de video dosyalarını (MP3, WAV, MP4
 2. **Yazıya Dök ve Çevir (Hedef Dil):** Konuşmayı yazıya döker ve yapılandırılmış hedef dilinize çevirir.
 3. **Dublaj Yap ve Çevir (Hedef Dil)** _(Yalnızca Gemini)_: Konuşmayı yazıya döken, hedef dilinize çeviren ve eklentinin TTS motorunu kullanarak sesli bir dublaj oluşturan güçlü yeni bir özelliktir.
 
-## 8. Gelişmiş Belge ve Görüntü Okuyucu
+## 8. Anlamsal Yapay Zekâ Etiketleme ve Arayüz Gezgini
 
-**Belge Okuyucu**, belgelerinizi temiz ve okunabilir metne dönüştürür; böylece taranmış bir kitaptan bir fotoğraf yığınına kadar her şeyi okuyabilir, çevirebilir ve dinleyebilirsiniz. Çok sayfalı PDF'leri, karmaşık görüntüleri, iPhone HEIC formatlarını ve hatta düz metin (`.txt`) ve HTML (`.html`, `.htm`) dosyalarını anında, OCR veya yapay zeka işlemine gerek kalmadan açar. Birkaç dosyayı aynı anda seçtiğinizde, sayfa sırasına göre tek bir sürekli belge halinde birleştirilirler. Üç OCR motoru mevcuttur: **Chrome (Hızlı)**, üstün düzen koruma için **Yapay Zeka (Gelişmiş)** ve aranabilir PDF'ler için **Yok (Metin Katmanını Çıkar)**; bunlar Ayarlar → Belge Okuyucu bölümünden seçilebilir.
+**Belge Okuyucu** belgelerinizi temiz, okunabilir metne dönüştürür; böylece taranmış bir kitaptan bir yığın fotoğrafa kadar her şeyi okuyabilir, çevirebilir ve dinleyebilirsiniz. Çok sayfalı PDF'leri, karmaşık görüntüleri, iPhone HEIC formatlarını ve hatta OCR veya AI işlemine gerek kalmadan anında açılan düz metin ('.txt') ve HTML ('.html', '.htm') dosyalarını yönetir. Aynı anda birkaç dosya seçin ve bunlar sayfa sırasına göre tek bir sürekli belgede birleştirilir. Üç OCR motoru mevcuttur — üstün düzen koruması için **Chrome (Hızlı)**, **YZ (Gelişmiş)** ve aranabilir PDF'ler için **Yok (Metin Katmanını Çıkart)** — Ayarlar → Belge Okuyucu'da seçilir.
 
 ### Nasıl Çalışır
 
@@ -266,15 +282,15 @@ Ses Yazıya Dökme özelliği, hem ses hem de video dosyalarını (MP3, WAV, MP4
 4. Metin çıkarma arka planda toplu olarak başlar. Pencereyi istediğiniz zaman kapatabilir ve daha sonra devam edebilirsiniz; hiçbir şey kaybolmaz.
 5. Sayfalar hazır olduğunda bunları görüntüleyicide okuyun: sayfalar arasında geçiş yapın, herhangi bir sayfaya geçin, AI sorularını sorun, metni kaydedin veya sesli anlatım oluşturun.
 
-### 8.1 Toplu İşleme ve Devam Etme
+### 7.1 Toplu İşleme ve Devam Etme
 
-Büyük bir belgeyi tek seferde okumak zorunda değilsiniz. Bir sayfa aralığı seçin (örneğin, `1-20`) veya her şeyi işlemek için varsayılan ayarları koruyun; yapay zeka arka planda tüm sayfaları çıkaracaktır. NVDA çökerse veya taramayı yarıda keserseniz, eklenti ilerlemenizi hatırlar ve yeniden başlatmalar arasında bile tam olarak kaldığınız yerden **Devam Etme** seçeneği sunar. Belge seçeneği, önbelleğe alınmış OCR metnine veya yarım kalan işlemlerin devam verilerine hiçbir şekilde dokunmaz. Bu sayede belgeler yeniden taranmadan açılabilir ve tamamlanmamış çıkarma işlemleri kaldığı yerden sürdürülebilir. Her iki seçenek de varsayılan olarak etkindir ve Hızlı Ayarlar üzerinden de değiştirilebilir.
+Büyük bir belgeyi tek seferde okumak zorunda değilsiniz. Bir sayfa aralığı seçin (örneğin, `1-20`) veya her şeyi işlemek için varsayılan ayarları koruyun; yapay zeka arka planda tüm sayfaları çıkaracaktır. NVDA çökerse veya taramayı keserseniz, eklenti ilerlemenizi hatırlayacak ve tam olarak kaldığı yerden **Devam Etmeyi** önerecektir! Belge seçeneği, önbelleğe alınmış OCR metnine veya yarım kalan işlemlerin devam verilerine hiçbir şekilde dokunmaz. Bu sayede belgeler yeniden taranmadan açılabilir ve tamamlanmamış çıkarma işlemleri kaldığı yerden sürdürülebilir. Her iki seçenek de varsayılan olarak etkindir ve Hızlı Ayarlar üzerinden de değiştirilebilir.
 
-### 8.2 Akıllı Dosya Eylemi
+### 7.2 Akıllı Dosya Eylemi
 
 Belgeyi her zaman önce açmanız gerekmez. Windows Dosya Gezgini'nde bir PDF veya görüntü dosyasını seçin ve Komut Katmanında **D** (Belge Okuyucu) veya **F** (Akıllı Dosya İşlemi) tuşuna basın. Eklenti dosya iletişim kutusunu anında atlayacak ve seçili dosyayı işlemeye başlayacaktır. Birden fazla dosyayı aynı anda seçmek, bunların tek bir belge olarak işlenmesini sağlar.
 
-### 8.3 Belge Görüntüleyici Denetimleri ve Kısayolları
+### 7.3 Belge Görüntüleyici Denetimleri ve Kısayolları
 
 Belge Okuyucu penceresi açıkken aşağıdakileri kullanabilirsiniz:
 
@@ -282,9 +298,11 @@ Belge Okuyucu penceresi açıkken aşağıdakileri kullanabilirsiniz:
 
 - **Ctrl + Sayfa Yukarı:** Önceki sayfaya gider.
 - **Aşağı / Yukarı Ok:** İmleç bir sayfanın son satırına ulaştığında, sonraki sayfaya atlamak için**Aşağı** tuşuna basın; Bir önceki sayfaya dönmek için sayfanın üst kısmındaki **Yukarı** tuşuna basın.
+- **Alt + P:** **Gemini Live ile Oynat** / Gerçek zamanlı ses akışını duraklat / devam ettir. Sayfaları sesle senkronize olarak otomatik ve sessiz bir şekilde çevirir.
+- **Alt + X:** Canlı ses oynatımını durdur.
 - **Alt + A:** Belge hakkında soru sormak için sohbet penceresi açar.
 - **Alt + R:** Etkin sağlayıcıyı kullanarak **Yapay Zekâ ile Yeniden Tarar**.
-- **Alt + G:** Yüksek kaliteli bir ses dosyası (WAV/MP3) oluşturur ve kaydeder. _Sağlayıcı TTS desteklemiyorsa gizlenir._
+- **Alt + G:** Ses dosyası (WAV/MP3) oluştur ve kaydet. Geçerli Sayfa, Tüm Sayfalar veya özel bir Sayfa Aralığı (tek sayfalık belgeler doğrudan kaydedilir) seçenekleri sunar. _Sağlayıcı TTS desteklemiyorsa gizlenir._
 - **Alt + S / Ctrl + S:** Çıkarılan metni TXT veya HTML olarak kaydeder.
 
 #### Düğmeler ve Kontroller
@@ -292,31 +310,32 @@ Belge Okuyucu penceresi açıkken aşağıdakileri kullanabilirsiniz:
 - **Git:** Sayfa seçiciden herhangi bir sayfayı seçin.
 - **Biçimlendirilmiş Görüntüle:** Belgenin tamamını biçimlendirilmiş metin olarak birleştirilmiş olarak görün.
 - **Başarısız Sayfaları Yeniden Dene:** Yalnızca geçici sunucu hatası (ör. yüksek talep) nedeniyle başarısız olan grupları yeniden deneyin. Bu düğme ihtiyaç duyulduğunda otomatik olarak görünür.
+- **Gemini Live ile Oynat / Duraklat / Devam Et / Durdur:** Gerçek zamanlı sesli kitap akışı oynatma. Oynatma sırasında veya duraklatılmış haldeyken Hızlı Ayarlar veya Ayarlar'dan ses çıkış cihazınızı değiştirirseniz, oynatma anında yeni cihaza yönlendirilir.
 - **TTS Sesi / TTS Motoru:** Sesi seçin ve Gemini'de **Standart TTS** ve **Gemini Live** akışı arasında seçim yapın.
 - **Önceki / Sonraki:** Sayfalar arasında geçiş yapın (Ctrl+PageUp/Down kısayollarıyla aynıdır).
 
-### 8.4 Son Belgeler (D)
+### 7.4 Son Belgeler (D)
 
-Komut Katmanında **D** tuşuna bastığınızda, en son okuduğunuz belgeler ilk önce listelenir. OCR zaten bitmiş olsa bile, bulunduğunuz sayfadan devam etmek için birini seçin veya bir dosyaya her zamanki gibi göz atmak için **Dosya Aç...** (`Ctrl + O`) tuşuna basın.
+Komut Katmanında **D** tuşuna bastığınızda, en son okuduğunuz belgeler ilk önce listelenir. OCR zaten bitmiş olsa bile, bulunduğunuz sayfadan devam etmek için birini seçin veya bir dosyaya her zamanki gibi göz atmak için **Dosya Aç...** (`Ctrl + O`) tuşuna basın. Listedeki herhangi bir belgeye özel bir başlık vermek için **F2** tuşuna basabilir (veya **Yeniden Adlandır** seçeneğine tıklayabilirsiniz).
 
-## 9. Anlamsal Yapay Zekâ Etiketleme ve Arayüz Gezgini
+## 9. Canlı Sesli Asistan
 
 Her yerde "etiketsiz düğme" bulunan bir uygulamada mı takıldınız? Anlamsal Yapay Zekâ Etiketleme motoru bunu kalıcı olarak çözer.
 
-### 9.1 Kalıcı Nesne Etiketleme (L)
+### 8.1 Kalıcı Nesne Etiketleme (L)
 
 Ekran okuyucunuzun odağını etiketsiz bir grafik veya düğme üzerine getirin ve Komut Katmanında **L** tuşuna basın. Yapay zekâ düğmeye görsel olarak bakacak, işlevini belirleyecek ve kalıcı bir etiket uygulayacaktır.
 _Eski ekran okuyucu etiketleme araçlarının aksine, bu eklenti gelişmiş hibrit bir "Nesne İmzası" sistemi (AutomationId/ControlID) kullanır. Özel etiketleriniz pencere boyutu değişikliklerinden, monitör değiştirmeden ve uygulama güncellemelerinden etkilenmeden korunacaktır!_
 
-### 9.2 Tam Uygulama Taraması (Shift + L)
+### 8.2 Tam Uygulama Taraması (Shift + L)
 
 Tüm etkin pencereyi tek seferde taramak için **Shift + L** tuşuna basın. Yapay zekâ tüm etiketsiz öğeleri bulacak ve hepsini tek seferde akıllıca adlandıracaktır. Daha sonra bu etiketleri yerleşik Etiket Yöneticisi üzerinden yönetebilir, yeniden adlandırabilir veya toplu olarak silebilirsiniz.
 
-### 9.3 Kullanıcı Arayüzü Gezgini (E)
+### 9.3 UI Explorer (E)
 
-Bir öğeyle ona el ile gitmeden etkileşim kurmanız mı gerekiyor? Arayüz Gezginini etkinleştirmek için **E** tuşuna basın. Yapay zekâ ekranı tarayacak ve tıklanabilir tüm öğelerin erişilebilir bir listesini oluşturacaktır (görev çubuğu gibi sistem gürültülerini yok sayarak). Listeden bir öğe seçin; eklenti sizin için anında o öğeye tıklayacaktır.
+Need to interact with an element without navigating to it manually? Press **E** to activate the UI Explorer. The AI will scan the screen and generate an accessible list of every clickable element (ignoring system noise like taskbars). Pick an item from the list, and the add-on will instantly click it for you.
 
-## 10. Canlı Sesli Asistan
+## 12. Destek ve Topluluk
 
 Canlı Asistan, Profesyonel Görsel Asistan'ı gerçek zamanlı, etkileşimli bir yardımcı pilota dönüştürüyor.
 _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu özel sağlayıcılara özeldir.)_
@@ -327,7 +346,7 @@ _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu özel sağlayıcıla
 - **Web Kamerası Girişi:** Canlı Asistan penceresinde **Web Kamerası Kullan** seçeneğini işaretleyerek kamera görüntünüzü ekranınız yerine yapay zekaya gönderebilirsiniz; böylece fiziksel nesneler, basılı belgeler veya çevreniz hakkında sorular sorabilirsiniz. Eğer ffmpeg henüz yüklü değilse, kutuyu işaretlemek izninizle bir kez indirilmesini sağlar; kamera algılanmadığında veya Windows gizlilik ayarları kamera erişimini engellediğinde bu seçenek devre dışı bırakılır.
 - **Özelleştirme:** İletişim kutusu içinde yapay zekânın Ses Stilini (örneğin Profesyonel, Samimi, Enerjik) değiştirebilir ve yanıt vermeden önce ne kadar derin düşündüğünü kontrol etmek için "Düşünme Derinliğini" ayarlayabilirsiniz.
 
-## 11. Ortam Gözlemcisi (Arka Plan Asistanı)
+## 13. Proje Destekçileri
 
 Ortam Gözlemcisi, Profesyonel Görsel Asistan'ı konuşma gerektirmeden arka plandaki gözleriniz haline getirir: Siz çalışırken dinlemeye ve izlemeye devam eder, değişiklikleri rapor eder ve hiçbir şey olmadığında sessiz kalır.
 _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu özel sağlayıcılara özeldir.)_
@@ -340,7 +359,7 @@ _(Not: Bu özellik yalnızca Google Gemini ve Gemini uyumlu özel sağlayıcıla
 - **Hoş Geldiniz Mesajı:** Çeviri modu dışında, gözlemci çalışmaya başladığında sizi kısaca selamlar, böylece sizi dinlediğini anlarsınız.
 - **Ayarlar:** **Ayarlar > Canlı Asistan** bölümünde, **Gözlemci Modu**, **Kare Aralığı** (1 ila 10 saniye) ve **Raporlama Stili** (kısa veya detaylı) seçeneklerini belirleyin. Gözlemci talimatı ve her bir bağlam metni, İstem Yöneticisi'nde (**Ortam** bölümü) düzenlenebilir.
 
-## 12. Özel İstemler ve Değişkenler
+## 10. Özel İstemler ve Değişkenler
 
 İstemleri **Ayarlar > İstemler > İstemleri Yönet…** yolundan yönetebilirsiniz.
 
@@ -383,7 +402,7 @@ Her özel komut istemi, çıktı sunma davranışını ayrı ayrı tanımlayabil
 - `[mic]`: Ses kaynağı olarak mikrofonu kullanır (`[ambient_audio]` ve `[ambient_webcam]` için).
 - `[brief]`: Gözlemci raporlama stilini kısa (tek cümle) olarak ayarlar.
 - `[detailed]`: Gözlemci raporlama stilini detaylı (2-3 cümle) olarak ayarlar.
-- `[lang:code]`: Sesli çeviri için hedef dil kodunu belirtir (ör. `[lang:fa]`, `[lang:en]`).
+- `[lang:code]`: Ses çevirisi için hedef dil kodunu belirtir (ör. `[lang:fa]`, `[lang:en]`).
 - `{target_lang}`: Geçerli hedef dil.
 - `{source_lang}`: Geçerli kaynak dil.
 - `{response_lang}`: Mevcut YZ yanıt dili.
@@ -392,7 +411,7 @@ Her özel komut istemi, çıktı sunma davranışını ayrı ayrı tanımlayabil
 
 _Ortam Değişkenleri Hakkında Not:_ Ortam değişkenleri içeren komutlar bir açma/kapama düğmesi gibi davranır; etkin durumdayken kısayola basmak oturumu anında durdurur. Uyumsuz kombinasyonlar (örneğin, `[screen_full]` gibi statik ekran görüntüsü değişkenlerini ortam gözlemci modlarıyla birleştirmek, birden fazla ortam modunu birleştirmek veya `[ambient_audio]`'ya uyarı talimatları eklemek gibi) kaydedilirken kesinlikle doğrulanır ve engellenir.
 
-## 13. Gerçek Dünya Kullanım Senaryoları (Hangi özelliği kullanmalıyım?)
+## 11. Gerçek Dünya Kullanım Senaryoları (Hangi özelliği kullanmalıyım?)
 
 Profesyonel Görsel Asistan gelişmiş araçlarla doludur. Doğru özelliği seçmenize yardımcı olmak için işte bazı yaygın senaryolar:
 
@@ -444,14 +463,29 @@ Cömert mali katkılarıyla bu projenin sürekli geliştirilmesini ve sürdürü
 - **Ilya**
 - **leonardo0216**
 - **Sergei Fleytin**
-- **Arne Siebert**
-- **Schalkefan**
-- **Yeni Diller**
+- **Durum Bildirimi**
+- **Suman Gayen**
+- **Rainer Brell**
+- **Martin Kirchner**
 - **[avalai.org](https://avalai.org)**
 
-_Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek istiyorsanız, **Bağış Yap** seçeneğini NVDA Araçlar menüsünde (Profesyonel Görsel Asistan alt menüsü) veya kurulum sonrasında kurulum sürecinde bulabilirsiniz._
+_Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek istiyorsanız, **Bağış Yap** seçeneğini NVDA Araçlar menüsünde (Vision Assistant alt menüsü) veya kurulum sonrasında kurulum sürecinde bulabilirsiniz._
 
 ---
+
+## 2026.12.03 için Değişiklikler
+
+- **Diyalog Altyazısı Oluşturma (SRT)**: Sesli açıklamalara ek olarak, artık herhangi bir videodan SRT formatında temiz diyalog altyazıları oluşturabilirsiniz. Yapay zeka, görsel sahne betimlemelerine gerek kalmadan, konuşulan diyalogları doğru zaman damgalarıyla yazıya döker, seçtiğiniz dile isteğe bağlı çeviriyi destekler ve videonuzla aynı adla kaydeder, böylece VLC gibi oynatıcılar bunları otomatik olarak yükler.
+- **Belge Okuyucuda Canlı Sesli Kitap Oynatıcısı**: Belge Okuyucu artık Gemini Live TTS tarafından desteklenen gerçek zamanlı akışlı ses oynatma özelliğine sahip! Kitabınızı veya belgenizi neredeyse sıfır gecikmeyle sayfa sayfa dinlemeye başlamak için **Alt+P** tuşlarına (`Gemini Live ile Oynat`) basın. Duraklatmak veya devam ettirmek için tekrar **Alt+P** tuşlarına, durdurmak için ise **Alt+X** tuşlarına basın. Sayfalar sesle senkronize olarak otomatik ve sessiz bir şekilde ilerler ve okuma konumunuz tam olarak geçmişe kaydedilir, böylece istediğiniz zaman devam edebilirsiniz. Oynatma sırasında veya duraklatılmış haldeyken ses çıkış cihazınızı (Hızlı Ayarlar `NVDA+Shift+V` veya Ayarlar aracılığıyla) değiştirirseniz, oynatma anında sorunsuz bir şekilde yeni cihaza yönlendirilir.
+- **Gemini Streaming STT ile Canlı Dikte**: Gemini'nin yerleşik canlı transkripsiyon modeliyle desteklenen gerçek zamanlı konuşma dikte özelliği eklendi. **Geçiş** ve **Bas Konuş** modlarının her ikisinde de kesintisiz sesli dikteyi ve yapılandırılabilir kısayol hareketlerini destekler.
+- **Çeviri Ayarlarında Özel Dikte Dili**: Artık genel çeviri kaynak dilinizi etkilemeden, **Çeviri Dilleri** ayarları sekmesinde (veya Hızlı Ayarlar aracılığıyla) dikte dilinizi bağımsız olarak yapılandırabilirsiniz.
+- **Yeniden Tasarlanmış Ses Oluşturma ve Özel Sayfa Aralığı**: Belge Okuyucu'daki **Ses Oluşturma** özelliği (`Alt+G`) tamamen yeniden tasarlandı! Çok sayfalı belgelerde, artık **Geçerli Sayfa**, **Tüm Sayfalar** için ses oluşturmayı seçebilir veya akıllı varsayılanlarla (otomatik olarak "Başlangıç" alanına geçerli sayfayı ve "Bitiş" alanına son sayfayı önceden doldurarak) özel bir **Sayfa Aralığı** belirtebilirsiniz. Tek sayfalık belgeler için seçim menüsü otomatik olarak atlanır ve doğrudan kaydetme iletişim kutusuna yönlendirilirsiniz.
+- **Geçmiş ve Son Belgelerdeki Girişleri Yeniden Adlandırma**: Artık **Geçmiş** iletişim kutusundaki (`Ctrl+H`) ve **Son Belgeler** listesindeki (`D`) herhangi bir girişi yeniden adlandırabilirsiniz! Listedeki herhangi bir öğeye özel ve anlamlı bir başlık vermek için **F2** tuşuna basın (veya yeni **Yeniden Adlandır** düğmesine tıklayın). Özel başlıklar kalıcı olarak saklanır ve yeniden açtığınızda, yeniden taradığınızda veya okumaya devam ettiğinizde bile korunur.
+- **Hoş Geldiniz ve Hızlı Başlangıç Tanıtım İletişim Kutusu**: Yapılandırılmış API anahtarları olmadan eklentiyi yükleyen yeni kullanıcılar için, Profesyonel Görsel Asistan artık NVDA'yı yeniden başlattıktan sonraki ilk çalıştırmada erişilebilir bir **Hoş Geldiniz ve Hızlı Başlangıç** İletişim kutusuyla ile sizi karşılıyor! Komut Katmanı Anahtar Tuşunu (`NVDA + Shift + V`) tanıtır, temel yetenekleri (çok sayfalı OCR, video sesli betimleme, canlı sesli asistan ve yapay zeka operatörü gibi) özetler ve ücretsiz bir Gemini API anahtarını otomatik olarak oluşturmak, Ayarları açmak veya Kısayollar Yardımını görüntülemek için doğrudan tek tıklamalı düğmeler sağlar. Kurulum tamamlanma durumunu otomatik olarak yapılandırma dosyasına kaydeder, böylece sonraki yeniden başlatmaları asla kesintiye uğratmaz ve eski, rahatsız edici kurulum isteminin yerini tamamen alır.
+- **Ölçeklendirilmiş Ekranlarda Yapay Zeka Operatörünün Tıklama Doğruluğu Düzeltildi**: Windows ekran ölçeklendirmesi %100'den yüksek ayarlandığında, bilgisayar kontrol eylemlerinin hedeflerini kaçırmasına veya yanlış konuma tıklamasına neden olan bir sorun çözüldü. Tam ekran çekimler artık tüm ekran ölçeklendirme ayarlarında ekran oranlarını tam olarak koruyor.
+- **WGC aracılığıyla Aktif Ekran Perdesi ile Ekran Yakalama**: Windows 10 ve 11'de NVDA 2026.3 ve sonraki sürümler için entegre Windows Grafik Yakalama (WGC). Tam ekran, aktif pencere ve görsel nesne yakalama işlemleri artık NVDA'nın Ekran Perdesi etkin olsa bile, kullanıcıların perdeyi devre dışı bırakmasına gerek kalmadan ekran içeriğini temiz bir şekilde yakalayabiliyor.
+- **Phone Camera (Wi-Fi) Video Source**: Use your smartphone as a wireless camera for Live Assistant and Ambient Observer over local Wi-Fi without installing extra apps. Simply open the displayed link in your phone's browser to stream video live to NVDA, switch between front and rear cameras, and toggle the flashlight directly on your phone.
+- **Audio Ducking in Ambient Observer**: Added optional background audio ducking for Translator and Screen Watcher modes. Automatically ducks volume across active Windows applications while the model is speaking, smoothly restoring original volume when explanation completes.
 
 ## 2026.10.15 Sürümündeki Değişiklikler
 
@@ -462,7 +496,7 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 - **SOCKS5, HTTP ve Ters Proxy Desteği ve Gecikme Testi**: Canlı Asistan, Ortam Gözlemcisi ve Metin Okuma (TTS) oluşturma dahil olmak üzere eklentinin tamamında eksiksiz proxy desteğiyle ağ kısıtlamalarını sorunsuz bir şekilde aşın! Genel ayarlar bölümünde 4 çalışma modundan birini seçin: **Otomatik algılama**, **SOCKS5 Proxy**, **HTTP Proxy** veya **Ters Proxy**. SOCKS5, RFC 1929 kullanıcı adı/şifre kimlik doğrulamasını ve alan adı tünellemesini destekler; HTTP proxy'si Temel kimlik doğrulamasını destekler. Arka planda çalışan yeni **Proxy Bağlantısını Test Et** düğmesi, bağlantı gecikmenizi milisaniye cinsinden bildirir.
 - **48 Saatlik Video Dosyası Önbellekleme:** Gemini'ye yüklenen videolar 48 saat boyunca önbelleğe alınır! NVDA'yı yeniden başlattıktan sonra bile, aynı video için yeniden yükleme yapmadan SRT veya MP3 çıktıları oluşturabilirsiniz. Önbellek anahtar duyarlıdır ve API anahtarınız değiştiğinde otomatik olarak geçersiz kılınır.
 - **Yapay Zekâ Destekli Sessizlik Algılama (Silero VAD)**: Genişletilmiş AD artık hassas sessizlik algılama için Silero VAD sinir ağı modelini kullanıyor; doğal diyalog duraklamalarını müzik ve arka plan gürültüsünden ayırt ediyor. Model, ilk kullanımda izniniz alınarak ffmpeg ve eSpeak'te olduğu gibi otomatik olarak indirilir.
-- **Canlı Asistan için Web Kamerası Videosu**: Canlı Asistan penceresine artık ekranınız yerine web kameranızın görüntüsünü yapay zekâya göndermenizi sağlayan **Web Kamerasını Kullan** onay kutusu eklendi. Fiziksel nesneler, belgeler veya çevreniz hakkında soru sormak için idealdir. Ffmpeg henüz kurulu değilse, kutuyu işaretlediğinizde izniniz alınarak bir kez indirilir. Kamera algılanmadığında veya Windows gizlilik ayarları kamera erişimini engellediğinde bu seçenek devre dışı bırakılır ve kamera gizlilik ayarlarını açmak için bir düğme sunulur. Kamera etkin olmasına rağmen görüntü karesi alınamıyorsa sorun, sessizce ekrana geri dönmek yerine tanılama amacıyla NVDA günlüğüne kaydedilir.
+- **Canlı Asistan için Web Kamerası Videosu**: Canlı Asistan penceresine artık ekranınız yerine web kameranızın görüntüsünü yapay zekâya göndermenizi sağlayan **Web Kamerasını Kullan** onay kutusu eklendi. Fiziksel nesneler, belgeler veya çevreniz hakkında soru sormak için idealdir. Eğer ffmpeg henüz yüklü değilse, kutuyu işaretlemek onu (izin vermeniz koşuluyla, bir defaya mahsus) indirir. Kamera algılanmadığında veya Windows gizlilik ayarları kamera erişimini engellediğinde bu seçenek devre dışı bırakılır ve kamera gizlilik ayarlarını açmak için bir düğme sunulur. Kamera etkin olmasına rağmen görüntü karesi alınamıyorsa sorun, sessizce ekrana geri dönmek yerine tanılama amacıyla NVDA günlüğüne kaydedilir.
 - **Ses Çıkış Aygıtı Seçimi**: Artık Canlı Asistan ve Ortam Gözlemcisi için özel bir ses çıkış aygıtı seçebilirsiniz. Canlı Ayarlar sekmesinde, doğrudan Canlı Asistan iletişim kutusunun içinde veya Hızlı Ayarlar (NVDA+Shift+V ardından Yukarı/Aşağı/Sol/Sağ) aracılığıyla anında NVDA'nın varsayılan çıkışı, Windows Ses Eşleyici veya bağlı herhangi bir fiziksel ses kartı (USB kulaklık veya harici hoparlör gibi) arasında seçim yapabilirsiniz.
 - **İstem Yöneticisi**: Varsayılan İstekler sekmesinde artık bir **Filtre** listesi bulunuyor, böylece tüm istekleri veya yalnızca bir bölümü (örneğin **Ortam**) gösterebilirsiniz. Oradan gözlemcinin bağlam metinlerini ve yeni **Canlı Operatör Talimatı**nı da düzenleyebilirsiniz.
 - **Gelişmiş Yönlendirmede Akıllı Model Filtreleme**: Gelişmiş Model Yönlendirme açılır menüleri artık Gemini modellerini karmaşa yaratmadan yeteneklerine göre dinamik olarak kategorize ediyor. Canlı Asistan yalnızca gerçek çift yönlü canlı ve yerel ses modellerini görüntüler, Metin Çevirisi (TTS) yalnızca özel konuşma sentezi modellerini görüntüler, Konuşmadan Sese Dönüştürme (STT) ise Transkripsiyon ve çok modlu modellere öncelik verir ve Video Analizi, OCR ve Yapay Zeka Operatörü tek amaçlı yardımcı modelleri (görüntü oluşturma, video oluşturma ve yerleştirme modelleri gibi) temiz bir şekilde filtreler. Gelecek modeller, sürüm güncellemesi gerektirmeden yeteneklerine göre otomatik olarak tespit edilir.
@@ -498,15 +532,15 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 ## 2026.08.06 İçin Değişiklikler
 
 - **Arayüz Gezgini Etiketleme:** Artık Arayüz Gezgini içinde bulunan öğelere doğrudan etiket ekleyebilirsiniz! Yeni bir **"Etiket Ekle"** düğmesi eklendi. Ayrıca arayüz açık kalır ve odağı korur; böylece birden fazla nesneyi kesintisiz ve hızlı bir şekilde etiketleyebilirsiniz.
-- **Hızlı Ayarlar Katmanı Geliştirmesi**: Görsel Asistan katmanı (`Insert+Shift+V`) artık kalıcı ve son derece etkileşimli! `Yukarı/Aşağı` ok tuşlarıyla hızlı ayarlar (Sağlayıcı, Model, Yapay Zekâ Yanıt Dili, TTS Modeli) arasında dolaşabilir, `Sol/Sağ` ok tuşlarıyla ise kısa ve anlaşılır sesli geri bildirim eşliğinde değerlerini anında değiştirebilirsiniz. Seçimleriniz hemen uygulanır (gerektiğinde gelişmiş yönlendirme de otomatik olarak etkinleştirilir) ve yapılandırma sırasında katman etkin kalmaya devam eder.
+- **Hızlı Ayarlar Katmanı Geliştirildi:** Görsel Asistan katmanı (`Insert+Shift+V`) artık kalıcı ve çok daha etkileşimlidir! `Yukarı/Aşağı` ok tuşlarıyla hızlı ayarlar (Sağlayıcı, Model, Yapay Zekâ Yanıt Dili, TTS Modeli) arasında dolaşabilir, `Sol/Sağ` ok tuşlarıyla ise kısa ve anlaşılır sesli geri bildirim eşliğinde değerlerini anında değiştirebilirsiniz. Seçimleriniz hemen uygulanır (gerektiğinde gelişmiş yönlendirme de otomatik olarak etkinleştirilir) ve yapılandırma sırasında katman etkin kalmaya devam eder.
 - **Doğrudan Sohbet (`Shift+C`):** Komut Katmanına yeni bir komut eklendi! `Shift+C` tuşlarına basarak anında bir **"Doğrudan Sohbet"** penceresi açabilirsiniz. Böylece bir görsel veya belgeyle başlamaya gerek kalmadan, yapay zekâ ile doğrudan metin tabanlı bir sohbet başlatabilirsiniz.
-- **Kusursuz Sohbet Geçmişi Geri Yükleme:** `Boşluk` çubuğuyla son sonucu geri çağırırken sonraki sohbet geçmişinin kaybolmasına neden olan önemli bir hata giderildi. Artık eklenti konuşmalarınızı genel olarak takip eder. Eğer sohbeti kapatıp, iletişim kutusunu kapatıp, ardından "Boşluk" tuşuna basarak sohbeti geri çağırırsanız, tüm karşılıklı yazışmalarınız eksiksiz olarak geri yüklenir! Bu özellik Doğrudan Sohbet, Görsel Analizi, Belge Sohbeti ve Çeviri için çalışır.
+- **Kusursuz Sohbet Geçmişi Geri Yükleme:** `Boşluk` çubuğuyla son sonucu geri çağırırken sonraki sohbet geçmişinin kaybolmasına neden olan önemli bir hata giderildi. Artık eklenti konuşmalarınızı genel olarak takip eder. Eğer sohbeti, iletişim kutusunu kapatıp, ardından "Boşluk" tuşuna basarak sohbeti geri çağırırsanız, tüm karşılıklı yazışmalarınız eksiksiz olarak geri yüklenir! Bu özellik Doğrudan Sohbet, Görsel Analizi, Belge Sohbeti ve Çeviri için çalışır.
 - **OCR'de Satır İçi Görsel Betimleme:** Belge OCR işlemi sırasında görselleri satır içinde betimleyen isteğe bağlı bir özellik eklendi. Bu ayarı eklentinin OCR ayarlarından, metin çıkarma öncesinde Belge Okuyucu seçeneklerinden veya Hızlı Ayarlar Katmanından anlık olarak açıp kapatabilirsiniz.
 - **Sesli Çeviri (`Control+T`):** Güçlü yeni bir özellik eklendi! Konuşmanızı dikte edin; yapay zekâ, yapılandırılmış kaynak ve hedef dillerinizi kullanarak konuşmayı anında çevirsin ve sonucu yazsın.
 - **Güncelleme İndirici İyileştirmeleri:** Güncelleme indirme iletişim kutusu artık indirme ilerlemesini yüzde olarak doğru şekilde gösterir. Ayrıca kurulum iptal edildiğinde görünen hatalı **"Güncelleme indiriliyor"** iletisi sorunu giderildi.
 - **eSpeak-NG İndirici İyileştirmeleri:** eSpeak-NG indirmeleri için yüzde tabanlı ilerleme takibi eklendi.
 - **Toplu OCR Dayanıklılığı:** Toplu PDF OCR işlemi sırasında etkin API anahtarının kotası dolduğunda işlemin durmasına neden olan sorun giderildi. Artık eklenti otomatik olarak kullanılabilir sonraki API anahtarına geçerek işleme kaldığı yerden devam eder.
-- **Görsel CAPTCHA Desteği:** Görsel CAPTCHA çözümü için güçlü destek eklendi. Bu Eklenti, hCaptcha ve reCAPTCHA gibi karmaşık görüntü tabanlı zorlukları otomatik olarak çözmeyi amaçlayarak, zorlu web formlarında erişilebilirliği önemli ölçüde artırır.
+- **Görsel CAPTCHA Desteği:** Görsel CAPTCHA çözümü için güçlü destek eklendi. Bu yazılım, hCaptcha ve reCAPTCHA gibi karmaşık görüntü tabanlı zorlukları otomatik olarak çözmeyi amaçlayarak, zorlu web formlarında erişilebilirliği önemli ölçüde artırır.
 - **Ses Yazıya Dökme Modülü Yenilendi:** Ses Yazıya Dökme modülü tamamen yeniden geliştirildi ve artık hem ses hem de video dosyalarını destekliyor. Üç farklı çalışma modu sunar: **"Yazıya Dök (Özgün Dil)"**, **"Yazıya Dök ve Çevir (Hedef Dil)"** ve yalnızca Gemini'ye özel olan, özgün konuşmanın çevrilmiş seslendirmesini oluşturan güçlü yeni **"Dublaj Yap ve Çevir (Hedef Dil)"** seçeneği.
 - **Belge Okuyucuda İsteğe Bağlı Sayfa Numaraları:** Çok sayfalı belge çıktılarında sayfa numaraları ve ayırıcıların eklenmesini açıp kapatmaya yarayan yeni bir ayar eklendi. Bu seçenek ana ayarlardan veya Hızlı Ayarlar Katmanından anında yönetilebilir. Özellik hem TXT/HTML dışa aktarımlarında hem de satır içi **"Biçimlendirilmiş Görünüm"** penceresinde geçerlidir ve birleştirilmiş belgeleri kesintisiz okumanızı sağlar.
 - **Video Betimlemeleri için Sınırsız Gemini Live TTS:** Videolar için Eşzamanlı Sesli Anlatım (MP3) oluştururken artık ses motoru olarak **Gemini Live TTS** seçilebilir. Bu özellik, Google Gemini Live API'sini kullanarak karakter veya süre sınırlaması olmaksızın yüksek kaliteli sesli betimlemeler üretir.
@@ -523,10 +557,10 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
   - **Ayarlar (`Alt + S`)**: Profesyonel Görsel Asistan ayarlar iletişim kutusunu anında açar.
   - **Kotası Tükenen Anahtarları Bildir (`Alt + Q`)**: Günlük kotasını aşmış Gemini API anahtarlarının tam sayısını bildirir, hangi modelde kotalarının tükendiğini belirtir ve tam sıfırlanma zamanlarını sesli olarak duyurur.
   - **Yönlendirme Denetimi (`Alt + M`)**: Mevcut Gelişmiş Yönlendirme yapılandırmanızı denetler ve varsayılan ayarlar atlanarak, uzmanlaşmış görevler için etkin olarak seçilmiş modelleri sesli olarak bildirir.
-- **Video Analizi Tamamen Yenilendi**: Video Analizi baştan sona dönüştürüldü! Daha önce yalnızca çevrimiçi videoların temel bir betimlemesini sunuyordu. Şimdi ise, görme engelli kullanıcılar için özel olarak tasarlanmış kapsamlı bir video işleme paketidir:
+- **Video Analizi Tamamen Yenilendi**: Video Analizi baştan sona dönüştürüldü! Önceden yalnızca çevrimiçi videolar için temel bir açıklama sunarken, artık görme engelli kullanıcılar için tasarlanmış kapsamlı bir video işleme paketine dönüştü: Şimdi ise, görme engelli kullanıcılar için özel olarak tasarlanmış kapsamlı bir video işleme paketidir:
   - **Yerel Ekran Kaydı (`Control+V`)**: Artık ekranınızdan doğrudan sessiz videolar kaydedebilirsiniz. Yapay zekâ, kaydedilen bölümü analiz ederek sahneyi, yerleşimi ve gerçekleşen eylemleri son derece ayrıntılı şekilde betimler.
   - **Sesli Betimleme Oluşturma (SRT)**: Eklenti artık videolar için son derece ayrıntılı Sesli Betimleme metinleri (standart SRT biçiminde) oluşturabilir. Bu işlem, betimlemeleri ses parçasındaki doğal duraklamalara akıllıca yerleştiren akıllı boşluk zamanlaması ile ekrandaki tüm metinler için birebir OCR çıktısını içerir.
-  - **Senkronize Sesli Betimleme (MP3 Dışa Aktarma)**: Metin tabanlı altyazıların ötesinde, bu eklenti Sesli Açıklamayı konuşmaya dönüştürebilir, otomatik olarak videonun orijinal ses parçasıyla karıştırabilir, ses kısma (açıklamalar sırasında arka plan sesini düşürme) uygulayabilir ve son senkronize sonucu MP3 dosyası olarak dışa aktarabilir!
+  - **Eşzamanlı Sesli Anlatım (MP3 Dışa Aktarma)**: Metin tabanlı altyazıların ötesinde, eklenti Sesli Betimlemeyi konuşmaya dönüştürebilir, bunu videonun özgün ses parçasıyla otomatik olarak birleştirebilir, ses azaltma (betimlemeler sırasında arka plan sesini düşürme) uygulayabilir ve son eşzamanlı sonucu MP3 dosyası olarak dışa aktarabilir!
   - **Akıllı Video Dosyası Eylemi**: Yerel bir video dosyasına odaklanıp video kısayoluna bastığınızda, eklenti bunu otomatik olarak algılar ve dosyayı doğrudan işler.
   - **Gelişmiş Karakter Takibi**: Yapay zekâ artık ön işlem olarak karakter çıkarımı gerçekleştirir. Genel bir karakter sözlüğü oluşturur ve karakterleri bölüm bölüm kimliklerini karıştırmadan doğru şekilde takip eder.
   - **Video Analizi Yapılandırması**: SRT parça boyutlarını, karakter altyazılamasını ve sorumluluk reddi bildirimlerini denetlemek için yeni ayarlar eklendi.
@@ -551,7 +585,7 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 ## 6.5.0 Sürümündeki Değişiklikler
 
 - **Live Assistant**: Yalnızca Google Gemini sağlayıcısı (veya Gemini uyumlu özel sağlayıcılar) için kullanılabilen bir gerçek zamanlı sesli ve ekran asistanı özelliği eklendi. Bu özellik, ayarların değiştirilmesi durumunda otomatik yeniden bağlanma ile birlikte, doğrudan diyalog içinde etkileşimli ses ve düşünme derinliği özelleştirme seçeneklerini içerir.
-- **MiniMax AI Sağlayıcı**: MiniMax, tam multimodal destek (sohbet, görme, OCR), 300'den fazla dinamik ses kullanan özel TTS ve çıktılardan akıl yürütme bloklarının (ör. `<think>...</think>`) otomatik olarak çıkarılması özellikleriyle eş sağlayıcı olarak entegre edildi. çıktılardan gelen yanıt\`).
+- **MiniMax AI Sağlayıcı**: MiniMax, tam multimodal destek (sohbet, görme, OCR), 300'den fazla dinamik ses kullanan özel TTS ve çıktılardan akıl yürütme bloklarının (ör. `<think>...</think>`) otomatik olarak çıkarılması özellikleriyle eş sağlayıcı olarak entegre edildi. çıktılardan gelen yanıt\\\`).
 - **Belge Görüntüleyici Çevirisi**: Yerelleştirilmiş dil adı yerine standart 2 harfli dil kodunun Google Translate'e gönderilmesini sağlayarak, İngilizce olmayan NVDA kullanıcıları için sessiz çeviri hatası düzeltildi.
 - **PDF Toplu Tarama Yeniden Denemesi**: Gereksiz yüklemeleri önlemek ve yeniden denemeler sırasında rahatsız edici hata pencerelerinin açılmasını engellemek için, PDF belge toplu taraması için yüksek düzeyde optimize edilmiş, ayrı ve sessiz bir yeniden deneme mantığı uygulandı.
 - **Belge Görüntüleyici Durumu**: Uzun belge taramaları sırasında eklentinin genel durumunun (`I` ile kontrol edilir) “Toplu İşleme Başladı” durumunda takılı kalmasına neden olan bir hata düzeltildi.
@@ -672,7 +706,7 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 
 ## 3.0 için Değişiklikler
 
-- **Yeni Diller:** **Farsça** ve **Vietnamca**.
+- **Yeni Diller:** **Farsça** ve **Vietnamca** çevirileri eklendi.
 - **Genişletilmiş Yapay Zeka Modelleri:** Kullanıcıların ücretsiz ve kullanım oranı sınırlı (ücretli) modelleri ayırt etmelerine yardımcı olmak için model seçim listesi net ön eklerle (`[Ücretsiz]`, `[Profesyonel]`, `[Otomatik]`) yeniden düzenlendi. **Gemini 3.0 Pro** ve **Gemini 2.0 Flash Lite** için destek eklendi.
 - **Dikte Kararlılığı:** Akıllı Dikte kararlılığında önemli ölçüde iyileşme sağlandı. Yapay zekâ yanılgılarını ve boş sonuçları önlemek için 1 saniyeden kısa ses kliplerini yok sayan bir güvenlik kontrolü eklendi.
 - **Dosya İşleme:** İngilizce olmayan isimlere sahip dosyaların yüklenmesinin başarısız olmasına neden olan bir sorun düzeltildi.
@@ -684,7 +718,7 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 - **Biçimlendirilmiş Görünüm:** Sohbet diyaloglarına, konuşmayı standart bir göz atılabilir pencerede uygun biçimlendirme (Başlıklar, Kalın Yazı, Kod) ile görüntülemek için "Biçimlendirilmiş Görünüm" düğmesi eklendi.
 - **Markdown Ayarları:** Ayarlara "Sohbetlerde Markdown'ı Temizle" adlı yeni bir seçenek eklendi. Bu seçeneğin işaretini kaldırmak, kullanıcıların sohbet penceresinde ham Markdown sözdizimini (örneğin, `**`, `#`) görmelerini sağlar.
 - **Görsel Çeviri Penceresi:** Uzun çevirileri satır satır okumaya uygun yeni pencere eklendi.
-- **Kullanıcı Deneyimi İyileştirmeleri:** Dosya iletişim kutusu başlıkları "Aç" olarak standartlaştırıldı ve gereksiz sesli duyurular kaldırıldı (örneğin, "Menü açılıyor..."). daha sorunsuz bir deneyim için.
+- **Kullanıcı Deneyimi İyileştirmeleri:** Dosya iletişim kutusu başlıkları "Aç" olarak standartlaştırıldı ve gereksiz sesli duyurular kaldırıldı (örneğin, "Menü açılıyor..."). Daha sorunsuz bir deneyim için.
 
 ## 2.8 için Değişiklikler
 
@@ -723,7 +757,7 @@ _Projeye finansal olarak destek olmak istiyorsanız ve adınızı burada görmek
 
 ## 2.1.1 için Değişiklikler
 
-- Özel İstemlerde [file_ocr] değişkeninin doğru çalışmaması sorunu giderildi.
+- [file_ocr] değişkeni düzeltildi.
 
 ## 2.1 için Değişiklikler
 

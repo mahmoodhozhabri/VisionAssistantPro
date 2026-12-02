@@ -31,7 +31,7 @@ from ..features.screen_capture import (
 )
 from ..utils.media_capture import ensure_ffmpeg
 from ..ai.ocr import ChromeOCREngine
-from ..utils.system import VirtualDocument, get_focused_explorer_files, TEXT_EXTENSIONS
+from ..utils.system import VirtualDocument, get_focused_explorer_files, TEXT_EXTENSIONS, sort_paths_naturally
 from .. import vision_config
 from ..vision_config import (
 	get_lang_name,
@@ -57,6 +57,7 @@ from ..utils.system import (
 	check_screen_curtain_active,
 	ocr_cache_key,
 	is_pdf_compression_supported,
+	split_page_separators,
 )
 from ..dialogs.live_assistant import LiveAssistantDialog
 from ..dialogs.document import DocumentViewerDialog, RangeDialog
@@ -177,6 +178,8 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 
 	@staticmethod
 	def _get_text_cache_entry(paths):
+		if not nvda_config.conf["VisionAssistant"].get("cache_document_text", True):
+			return None
 		try:
 			from ..utils.storage import OCRTextCache
 
@@ -562,8 +565,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 					style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE,
 				)
 				if dlg.ShowModal() == wx.ID_OK:
-					file_paths = dlg.GetPaths()
-					file_paths.sort()
+					file_paths = sort_paths_naturally(dlg.GetPaths())
 					wx.CallLater(
 						200,
 						lambda: threading.Thread(
@@ -671,21 +673,18 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				parts = [{"text": q}]
 				current_user_msg = {"role": "user", "parts": parts}
 				messages = []
-				if len(history) <= 1:
-					sys_parts = [{"text": first_p}]
-					for att in atts:
-						if "file_uri" in att:
-							sys_parts.append(
-								{"file_data": {"mime_type": att["mime_type"], "file_uri": att["file_uri"]}},
-							)
-						elif "data" in att:
-							sys_parts.append(
-								{"inline_data": {"mime_type": att["mime_type"], "data": att["data"]}},
-							)
-					messages.append({"role": "user", "parts": sys_parts})
-					if history:
-						messages.append(history[0])
-				else:
+				sys_parts = [{"text": first_p}]
+				for att in atts:
+					if "file_uri" in att:
+						sys_parts.append(
+							{"file_data": {"mime_type": att["mime_type"], "file_uri": att["file_uri"]}},
+						)
+					elif "data" in att:
+						sys_parts.append(
+							{"inline_data": {"mime_type": att["mime_type"], "data": att["data"]}},
+						)
+				messages.append({"role": "user", "parts": sys_parts})
+				if history:
 					messages.extend(history)
 				messages.append(current_user_msg)
 				return AIHandler.call(messages), None
@@ -877,6 +876,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		self.vision_dlg.Raise()
 
 	def _pre_process_smart_file(self, paths, resume=None):
+		paths = sort_paths_naturally(paths)
 		engine = nvda_config.conf["VisionAssistant"]["ocr_engine"]
 		is_single_image = len(paths) == 1 and paths[0].lower().endswith(
 			(".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".heic", ".heif"),
@@ -1232,17 +1232,14 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 					os.remove(upload_path)
 
 				if res and not is_ai_error(res):
-					if p == "mistral":
-						results = res.split("[[[PAGE_SEP]]]")
-						for j, text_part in enumerate(results):
-							page_idx = i + j
-							if page_idx <= end_page:
-								page_text = text_part.strip()
-								if do_translate and page_text:
-									page_text = AIHandler.translate(page_text, target_lang)
-								done_pages[str(page_idx)] = page_text
-					else:
-						done_pages[str(i)] = res
+					results = split_page_separators(res)
+					for j, text_part in enumerate(results):
+						page_idx = i + j
+						if page_idx <= end_page:
+							page_text = text_part.strip()
+							if do_translate and page_text and p == "mistral":
+								page_text = AIHandler.translate(page_text, target_lang)
+							done_pages[str(page_idx)] = page_text
 					save_progress()
 				else:
 					# Translators: Error message shown when the connection to the server times out
@@ -1268,6 +1265,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 
 	def _scan_and_open(self, paths, resume=None, start_at=None):
 		try:
+			paths = sort_paths_naturally(paths)
 			has_non_text = any(not p.lower().endswith(TEXT_EXTENSIONS) for p in paths)
 			if has_non_text and not fitz:
 				# Translators: Error when PyMuPDF is missing
@@ -1404,6 +1402,42 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 	def _start_webcam_async(self, gen):
 		if not self._webcam_wanted or gen != self._webcam_generation():
 			return
+		device = getattr(self, "_webcam_device", "")
+		if not device:
+			device = nvda_config.conf["VisionAssistant"].get("live_webcam_device", "")
+		phone_cam_enabled = nvda_config.conf["VisionAssistant"].get("phone_camera_enabled", True)
+		is_phone = phone_cam_enabled and (
+			device in (vision_config.PHONE_CAMERA_DEVICE_ID, vision_config.PHONE_CAMERA_DEVICE_LABEL)
+			or (not device and not getattr(self, "_webcam_devices", None))
+		)
+		if is_phone:
+			from .phone_camera import PhoneCameraSource
+
+			def _on_status(connected):
+				dlg = getattr(self, "live_dlg", None)
+				if dlg and LiveAssistantDialog.instance is dlg:
+					try:
+						wx.CallAfter(dlg.set_phone_connected, connected)
+					except Exception:
+						pass
+
+			src = PhoneCameraSource(on_status_change=_on_status)
+			try:
+				src.start()
+			except Exception as e:
+				log.error(f"Phone camera source start failed: {e}")
+				self._webcam_failed(gen)
+				return
+			if not self._webcam_wanted or gen != self._webcam_generation():
+				try:
+					src.stop()
+				except Exception as e:
+					log.debug(f"Phone camera superseded source stop failed: {e}")
+				return
+			self._webcam_source = src
+			self._webcam_device = vision_config.PHONE_CAMERA_DEVICE_ID
+			return
+
 		try:
 			ffmpeg_path = ensure_ffmpeg()
 		except Exception as e:
@@ -1432,9 +1466,6 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 			return
 		if not self._webcam_wanted or gen != self._webcam_generation():
 			return
-		device = getattr(self, "_webcam_device", "")
-		if device not in devices:
-			device = nvda_config.conf["VisionAssistant"].get("live_webcam_device", "")
 		if device not in devices:
 			device = devices[0]
 		self._webcam_device = device
@@ -1943,6 +1974,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		)
 		valid_paths = [p for p in focused_paths if p.lower().endswith(valid_exts)]
 		if valid_paths:
+			valid_paths = sort_paths_naturally(valid_paths)
 			threading.Thread(target=self._scan_and_open, args=(valid_paths,), daemon=True).start()
 			return
 		clip_path = self._getClipboardImageFile()
@@ -1952,6 +1984,124 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 			threading.Thread(target=self._scan_and_open, args=([clip_path],), daemon=True).start()
 			return
 		wx.CallAfter(self._open_document_reader_with_recent)
+
+	@scriptHandler.script(
+		# Translators: Script description for Live Document Reader in Input Gestures dialog.
+		description=_("Opens the Live Document Reader to read documents page-by-page in real-time with AI."),
+		category=ADDON_NAME,
+	)
+	def script_startLiveDocumentReader(self, gesture):
+		if self.toggling:
+			self.finish()
+		if getattr(self, "_dialog_open", False):
+			return
+		dlg = getattr(self, "live_doc_dlg", None)
+		if dlg:
+			try:
+				dlg.Raise()
+				dlg.SetFocus()
+				return
+			except Exception:
+				pass
+		focused_paths = get_focused_explorer_files()
+		valid_exts = (
+			".pdf",
+			".jpg",
+			".jpeg",
+			".png",
+			".tif",
+			".tiff",
+			".heic",
+			".heif",
+			".txt",
+			".html",
+			".htm",
+		)
+		valid_paths = [p for p in focused_paths if p.lower().endswith(valid_exts)]
+		if valid_paths:
+			valid_paths = sort_paths_naturally(valid_paths)
+			threading.Thread(target=self._scan_and_open_live_doc, args=(valid_paths,), daemon=True).start()
+			return
+		clip_path = self._getClipboardImageFile()
+		if clip_path:
+			# Translators: Status reported when an image found in the clipboard is being processed.
+			self.report_status(_("Processing clipboard image..."))
+			threading.Thread(target=self._scan_and_open_live_doc, args=([clip_path],), daemon=True).start()
+			return
+		wx.CallAfter(self._open_live_document_picker)
+
+	def _open_live_document_picker(self):
+		self._dialog_open = True
+		# Translators: File dialog filter for supported files
+		wc = _("Supported Files") + "|*.pdf;*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.heic;*.heif;*.txt;*.html;*.htm"
+		self._browse_and_run(self._scan_and_open_live_doc, wc, multiple=True)
+		self._dialog_open = False
+
+	def _open_live_document_viewer(self, v_doc, start_page=0, end_page=None, do_translate=False, target_lang=""):
+		from ..dialogs.live_document import LiveDocumentReaderDialog
+
+		self.live_doc_dlg = LiveDocumentReaderDialog(
+			gui.mainFrame,
+			v_doc,
+			start_page=start_page,
+			end_page=end_page,
+			do_translate=do_translate,
+			target_lang=target_lang,
+		)
+		self.live_doc_dlg.Show()
+		self.live_doc_dlg.Raise()
+
+	def _show_live_range_dialog(self, v_doc):
+		if v_doc.total_pages <= 1:
+			self._open_live_document_viewer(v_doc, start_page=0, end_page=0)
+			return
+		gui.mainFrame.prePopup()
+		try:
+			from ..dialogs.document import RangeDialog
+
+			range_dlg = RangeDialog(gui.mainFrame, v_doc.total_pages, show_ocr_options=False)
+			if range_dlg.ShowModal() == wx.ID_OK:
+				settings = range_dlg.get_settings()
+				self._open_live_document_viewer(
+					v_doc,
+					start_page=settings["start"],
+					end_page=settings["end"],
+					do_translate=settings.get("translate", False),
+					target_lang=settings.get("lang", ""),
+				)
+			range_dlg.Destroy()
+		finally:
+			gui.mainFrame.postPopup()
+
+	def _scan_and_open_live_doc(self, paths):
+		try:
+			paths = sort_paths_naturally(paths)
+			from ..utils.system import VirtualDocument, TEXT_EXTENSIONS
+			import fitz
+
+			has_non_text = any(not p.lower().endswith(TEXT_EXTENSIONS) for p in paths)
+			if has_non_text and not fitz:
+				# Translators: Error when PyMuPDF is missing
+				wx.CallAfter(wx.MessageBox, _("PyMuPDF library is missing."), _("Error"), wx.ICON_ERROR)
+				return
+
+			v_doc = VirtualDocument(paths)
+			v_doc.scan()
+			if v_doc.total_pages == 0:
+				# Translators: Error when no pages found
+				wx.CallAfter(wx.MessageBox, _("No readable pages found."), _("Error"), wx.ICON_ERROR)
+				return
+
+			if not has_non_text:
+				wx.CallAfter(self._open_live_document_viewer, v_doc, 0, v_doc.total_pages - 1)
+				return
+
+			if v_doc.total_pages == 1:
+				wx.CallAfter(self._open_live_document_viewer, v_doc, 0, 0)
+			else:
+				wx.CallAfter(self._show_live_range_dialog, v_doc)
+		except Exception as e:
+			log.error(f"Error opening live document: {e}", exc_info=True)
 
 	@scriptHandler.script(
 		# Translators: Script description for 'Describes the current object (Navigator Object).' in Input Gestures dialog.
@@ -2045,6 +2195,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		valid_exts = (".pdf", ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".heic", ".heif")
 		valid_paths = [p for p in focused_paths if p.lower().endswith(valid_exts)]
 		if valid_paths:
+			valid_paths = sort_paths_naturally(valid_paths)
 			threading.Thread(target=self._pre_process_smart_file, args=(valid_paths,), daemon=True).start()
 			return
 

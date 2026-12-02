@@ -14,7 +14,6 @@ class DonationDialog(wx.Dialog):
 	TRON_ADDRESS = "TBCEdrBaYfUKKW8ZXjHxUuHrijFjWcNBsi"
 
 	SUPPORT_EMAIL = "visionassistantpro@proton.me"
-	GIFT_CARD_URL = "https://www.mygiftcardsupply.com/shop/itunes-gift-cards/"
 	REWARBLE_URL = "https://rewarble.com"
 
 	# Translators: Title for the success message box.
@@ -40,8 +39,8 @@ class DonationDialog(wx.Dialog):
 
 		btn_sizer = wx.WrapSizer(wx.HORIZONTAL)
 
-		# Translators: Button to copy the support email for arranging PayPal or bank transfer (IBAN/SEPA) donations.
-		self.btn_email = wx.Button(panel, label=_("Copy Support Email (PayPal / Bank Transfer)"))
+		# Translators: Button to copy the support email for requesting PayPal or bank transfer (IBAN/SEPA) donation details.
+		self.btn_email = wx.Button(panel, label=_("Request PayPal / Bank Details (Copy Email)"))
 		self.btn_email.Bind(wx.EVT_BUTTON, self.on_copy_email)
 		btn_sizer.Add(self.btn_email, 0, wx.ALL, 5)
 
@@ -60,11 +59,6 @@ class DonationDialog(wx.Dialog):
 		self.btn_rewarble.Bind(wx.EVT_BUTTON, self.on_buy_rewarble)
 		btn_sizer.Add(self.btn_rewarble, 0, wx.ALL, 5)
 
-		# Translators: Button to open the website to purchase an Apple Gift Card (US Region).
-		self.btn_apple = wx.Button(panel, label=_("Buy Apple Gift Card (US Region)"))
-		self.btn_apple.Bind(wx.EVT_BUTTON, self.on_buy_apple)
-		btn_sizer.Add(self.btn_apple, 0, wx.ALL, 5)
-
 		# Translators: Button to close the donation dialog.
 		self.btn_close = wx.Button(panel, wx.ID_CANCEL, label=_("&Close"))
 		self.btn_close.Bind(wx.EVT_BUTTON, self.on_cancel)
@@ -80,8 +74,8 @@ class DonationDialog(wx.Dialog):
 		try:
 			api.copyToClip(self.SUPPORT_EMAIL)
 			msg = _(
-				# Translators: Message shown when copying the support email address for PayPal, IBAN bank transfer, or sending codes.
-				"Support email ({email}) copied to clipboard. Please reach out to receive PayPal or IBAN bank transfer details, or to send voucher and gift card codes. Thank you!",
+				# Translators: Message shown when copying the support email address warning not to send funds directly on PayPal.
+				"Support email ({email}) copied to clipboard. WARNING: Do NOT send money directly to this email on PayPal; you must send an email to this address first to receive the active payment details. Thank you!",
 			).format(email=self.SUPPORT_EMAIL)
 			ui.message(msg)
 		except Exception:
@@ -117,17 +111,6 @@ class DonationDialog(wx.Dialog):
 		except Exception:
 			pass
 
-	def on_buy_apple(self, evt):
-		try:
-			os.startfile(self.GIFT_CARD_URL)
-			msg = _(
-				# Translators: Message shown after the gift card website is opened.
-				"The website has been opened. Please purchase a 'US Region' card and send the code to: {email}",
-			).format(email=self.SUPPORT_EMAIL)
-			ui.message(msg)
-		except Exception:
-			pass
-
 	def on_cancel(self, evt):
 		self.EndModal(wx.ID_CANCEL)
 
@@ -154,11 +137,12 @@ def requestDonations(parentWindow):
 		"Important Note: Due to regional banking restrictions, automated payment buttons (like direct PayPal or Stripe) cannot be embedded directly in the add-on. "
 		"However, donations can be arranged through several convenient ways (in order of preference):\n\n"
 		"1. PayPal or Bank Transfer (IBAN / SEPA) [Most Preferred]:\n"
-		"If you wish to donate via PayPal or direct bank transfer, please email me at: {email}. I will gladly provide the most convenient transfer details for you.\n\n"
+		"If you wish to donate via PayPal or direct bank transfer, please email me at: {email}. I will gladly provide the most convenient transfer details for you.\n"
+		"IMPORTANT: Do NOT send funds directly to this email address on PayPal, as it is not a PayPal account.\n\n"
 		"2. Cryptocurrency:\n"
 		"You can send instant donations using Gram (TON) or TRON networks with the buttons below.\n\n"
 		"3. Vouchers & Gift Cards:\n"
-		"You can purchase a Rewarble Voucher (Worldwide) or an Apple Gift Card (US Region) and email the code to: {email}.\n\n"
+		"You can purchase a Rewarble Voucher (Worldwide) and email the code to: {email}.\n\n"
 		"If this assistant has brought value to your daily life, your support is a wonderful way to show appreciation for the original work and the dedication behind it. "
 		"Thank you for being part of this mission!",
 	).format(name=addon_summary, email=DonationDialog.SUPPORT_EMAIL)

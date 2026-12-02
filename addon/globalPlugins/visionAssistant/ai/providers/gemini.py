@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
+import random
 import json
 import logging
 import re
@@ -11,12 +12,11 @@ from urllib import request, error
 import addonHandler
 import config as nvda_config
 import core
-import ui
 
 from ... import plugin_state
 from ... import vision_config
 from ...utils import error_contract
-from ...utils.system import clean_json_fence
+from ...utils.system import clean_json_fence, split_page_separators
 from ...utils.media_capture import get_proxy_opener, ProgressFileReader
 from ...prompt_utils import get_prompt_text, apply_prompt_template
 from ..core import _apply_gemma_thinking_patch, _extract_text_from_parts
@@ -102,6 +102,19 @@ def _has_url(data):
 	return False
 
 
+def _mime_to_type(mime):
+	if not mime:
+		return "text"
+	m = mime.lower()
+	if m.startswith("image/"):
+		return "image"
+	if m.startswith("video/"):
+		return "video"
+	if m.startswith("audio/"):
+		return "audio"
+	return "document"
+
+
 class GeminiHandler:
 	_working_key_idx = 0
 	_file_uri_keys = {}
@@ -150,21 +163,30 @@ class GeminiHandler:
 	def _get_cached_video_uri(file_path, key):
 		GeminiHandler._load_video_file_cache()
 		try:
-			norm_p = os.path.normcase(file_path)
-			k_hash = GeminiHandler._hash_key(key) if key else None
-			cache_key = f"{norm_p}::{k_hash}" if k_hash else norm_p
-			entry = GeminiHandler._video_file_cache.get(cache_key)
-			if not entry and not k_hash:
-				entry = GeminiHandler._video_file_cache.get(norm_p)
+			k_hash = GeminiHandler._hash_key(key) if key else ""
+			cache_key_with_key = f"{os.path.normcase(file_path)}::{k_hash}" if k_hash else None
+			legacy_cache_key = os.path.normcase(file_path)
+
+			entry = None
+			if cache_key_with_key and cache_key_with_key in GeminiHandler._video_file_cache:
+				entry = GeminiHandler._video_file_cache.get(cache_key_with_key)
+			elif legacy_cache_key in GeminiHandler._video_file_cache:
+				cand = GeminiHandler._video_file_cache.get(legacy_cache_key)
+				if cand and (not k_hash or cand.get("key_hash") == k_hash):
+					entry = cand
+
 			if not entry:
 				log.debug(f"Video cache miss (no entry for: {os.path.basename(file_path)})")
 				return None, None
 			if entry.get("expires_at", 0) < time.time():
-				del GeminiHandler._video_file_cache[cache_key]
+				if cache_key_with_key:
+					GeminiHandler._video_file_cache.pop(cache_key_with_key, None)
+				GeminiHandler._video_file_cache.pop(legacy_cache_key, None)
 				GeminiHandler._save_video_file_cache()
 				log.debug(f"Video cache expired for: {os.path.basename(file_path)}")
 				return None, None
-			if k_hash and entry.get("key_hash") and entry.get("key_hash") != k_hash:
+			if k_hash and entry.get("key_hash") != k_hash:
+				log.debug(f"Video cache key mismatch for: {os.path.basename(file_path)}")
 				return None, None
 			file_size = os.path.getsize(file_path)
 			if entry.get("file_size") != file_size:
@@ -177,13 +199,44 @@ class GeminiHandler:
 			return None, None
 
 	@staticmethod
+	def find_cached_video(file_path, preferred_key=None, keys=None):
+		if not file_path or not os.path.isfile(file_path):
+			return None, None, None
+		GeminiHandler._load_video_file_cache()
+		if keys is None:
+			keys = GeminiHandler._get_api_keys(task="video")
+		if not keys:
+			return None, None, None
+
+		if preferred_key and preferred_key in keys:
+			uri, dur = GeminiHandler._get_cached_video_uri(file_path, preferred_key)
+			if uri:
+				return uri, dur, preferred_key
+
+		w_idx = GeminiHandler._working_key_idx % len(keys)
+		w_key = keys[w_idx]
+		if w_key != preferred_key:
+			uri, dur = GeminiHandler._get_cached_video_uri(file_path, w_key)
+			if uri:
+				return uri, dur, w_key
+
+		for k in keys:
+			if k == preferred_key or k == w_key:
+				continue
+			uri, dur = GeminiHandler._get_cached_video_uri(file_path, k)
+			if uri:
+				GeminiHandler._working_key_idx = keys.index(k)
+				return uri, dur, k
+
+		return None, None, None
+
+	@staticmethod
 	def _set_cached_video_uri(file_path, file_uri, duration_sec, key):
 		GeminiHandler._load_video_file_cache()
 		try:
-			norm_p = os.path.normcase(file_path)
-			k_hash = GeminiHandler._hash_key(key) if key else None
-			cache_key = f"{norm_p}::{k_hash}" if k_hash else norm_p
-			GeminiHandler._video_file_cache[cache_key] = {
+			k_hash = GeminiHandler._hash_key(key) if key else ""
+			cache_key_with_key = f"{os.path.normcase(file_path)}::{k_hash}" if k_hash else os.path.normcase(file_path)
+			GeminiHandler._video_file_cache[cache_key_with_key] = {
 				"file_uri": file_uri,
 				"duration_sec": duration_sec,
 				"expires_at": time.time() + 47 * 3600,
@@ -286,7 +339,7 @@ class GeminiHandler:
 		return False
 
 	@staticmethod
-	def _ban_key(key, minutes=None, model=None):
+	def _ban_key(key, minutes=None, model=None, task=None):
 		if isinstance(minutes, bool):
 			if minutes:
 				minutes = None
@@ -309,7 +362,7 @@ class GeminiHandler:
 			reset_ts = midnight_utc + 24 * 3600
 
 		if model is None:
-			model = GeminiHandler._get_current_model_for_ban()
+			model = GeminiHandler._get_current_model_for_ban(task=task)
 		key_model = f"{key}::{model}"
 
 		banned[key_model] = reset_ts
@@ -342,7 +395,7 @@ class GeminiHandler:
 		return get_proxy_opener(url)
 
 	@staticmethod
-	def _upload_file_common(file_path, mime_type, key, report_callback=None, abort_checker=None):
+	def _upload_file_common(file_path, mime_type, key, report_callback=None, abort_checker=None, task=None):
 		from ..core import AIHandler
 
 		base_upload_url = AIHandler.get_endpoint("upload")
@@ -352,12 +405,15 @@ class GeminiHandler:
 			# Translators: Status message showing the file upload progress percentage.
 			msg = _("Uploading: {percent}%").format(percent=percent)
 			if report_callback:
-				report_callback(msg)
+				try:
+					report_callback(msg, cancel=True)
+				except TypeError:
+					report_callback(msg)
 			else:
 				if plugin_state.plugin_instance:
-					plugin_state.plugin_instance.report_status(msg)
+					plugin_state.plugin_instance.report_status(msg, cancel=True)
 				else:
-					core.callLater(0, ui.message, msg)
+					plugin_state.speak_status(msg, cancel=True)
 
 		try:
 			headers_init = {
@@ -457,8 +513,13 @@ class GeminiHandler:
 			if hasattr(e, "code") and e.code == 429:
 				is_daily = getattr(e, "is_daily", False)
 				is_fatal_error = error_contract.is_daily_quota_error(err_msg)
+				model_for_ban = GeminiHandler._get_current_model_for_ban(task=task)
 				if is_daily or is_fatal_error:
-					GeminiHandler._ban_key(key)
+					GeminiHandler._ban_key(key, model=model_for_ban, task=task)
+				elif error_contract.is_key_exhausted_error(err_msg):
+					n_keys = len(GeminiHandler._get_api_keys(task=task))
+					if n_keys > 1:
+						GeminiHandler._ban_key(key, minutes=5, model=model_for_ban, task=task)
 			raise e
 
 	@staticmethod
@@ -549,11 +610,14 @@ class GeminiHandler:
 				if hasattr(e, "code") and e.code >= 500:
 					is_retryable = True
 
-				used_model = None
-				if hasattr(e, "url") and e.url and "/models/" in e.url:
+				used_model = getattr(e, "used_model", None)
+				task = getattr(e, "task", None)
+				if not used_model and hasattr(e, "url") and e.url and "/models/" in e.url:
 					used_model = e.url.split("/models/")[-1].split(":")[0].split("?")[0]
 				if not used_model:
-					used_model = GeminiHandler._get_current_model_for_ban()
+					if len(args) >= 4 and isinstance(args[3], str) and args[3] in ("chat", "video", "ocr", "vision", "operator", "tts", "stt"):
+						task = args[3]
+					used_model = GeminiHandler._get_current_model_for_ban(task=task)
 
 				delay_sec = getattr(e, "retry_delay", None)
 				if delay_sec is None:
@@ -561,15 +625,15 @@ class GeminiHandler:
 
 				if hasattr(e, "code") and e.code == 429:
 					if delay_sec and delay_sec > 60:
-						GeminiHandler._ban_key(key, minutes=delay_sec / 60.0, model=used_model)
+						GeminiHandler._ban_key(key, minutes=delay_sec / 60.0, model=used_model, task=task)
 						is_retryable = False
 					elif error_contract.is_daily_quota_error(err_msg_lower):
-						GeminiHandler._ban_key(key, model=used_model)
+						GeminiHandler._ban_key(key, model=used_model, task=task)
 						is_retryable = False
 					else:
-						n_keys = len(GeminiHandler._get_api_keys())
+						n_keys = len(GeminiHandler._get_api_keys(task=task))
 						if n_keys > 1:
-							GeminiHandler._ban_key(key, minutes=5, model=used_model)
+							GeminiHandler._ban_key(key, minutes=5, model=used_model, task=task)
 							is_retryable = False
 						else:
 							is_retryable = True
@@ -577,15 +641,15 @@ class GeminiHandler:
 					"high demand" in err_msg_lower or "exhausted" in err_msg_lower or "quota" in err_msg_lower
 				):
 					if delay_sec and delay_sec > 60:
-						GeminiHandler._ban_key(key, minutes=delay_sec / 60.0, model=used_model)
+						GeminiHandler._ban_key(key, minutes=delay_sec / 60.0, model=used_model, task=task)
 						is_retryable = False
 					elif error_contract.is_daily_quota_error(err_msg_lower):
-						GeminiHandler._ban_key(key, model=used_model)
+						GeminiHandler._ban_key(key, model=used_model, task=task)
 						is_retryable = False
 					else:
-						n_keys = len(GeminiHandler._get_api_keys())
+						n_keys = len(GeminiHandler._get_api_keys(task=task))
 						if n_keys > 1 and error_contract.is_key_exhausted_error(err_msg_lower):
-							GeminiHandler._ban_key(key, minutes=5, model=used_model)
+							GeminiHandler._ban_key(key, minutes=5, model=used_model, task=task)
 							is_retryable = False
 						else:
 							is_retryable = True
@@ -610,8 +674,21 @@ class GeminiHandler:
 				last_exc = e
 
 			if attempt < max_retries - 1:
-				log.debug(f"Gemini retry attempt {attempt + 2}/{max_retries} in {1.0 * (attempt + 1):.1f}s")
-				time.sleep(1.0 * (attempt + 1))
+				is_busy = False
+				if last_exc:
+					if hasattr(last_exc, "code") and last_exc.code >= 500:
+						is_busy = True
+					elif getattr(last_exc, "parsed_msg", None) and error_contract.is_server_busy_error(last_exc.parsed_msg):
+						is_busy = True
+
+				if is_busy:
+					backoff_base = min(25.0, 3.5 * (1.8 ** attempt))
+					sleep_sec = backoff_base + random.uniform(0.5, 1.5)
+				else:
+					sleep_sec = (1.5 * (attempt + 1)) + random.uniform(0.2, 0.8)
+
+				log.debug(f"Gemini retry attempt {attempt + 2}/{max_retries} in {sleep_sec:.2f}s (busy={is_busy})")
+				time.sleep(sleep_sec)
 		raise last_exc
 
 	@staticmethod
@@ -656,51 +733,127 @@ class GeminiHandler:
 		base_endpoint = AIHandler.get_endpoint(task, model_override=model if model else None)
 		url, auth_headers = _apply_api_key(base_endpoint, key)
 
-		if isinstance(prompt, list):
-			contents = prompt
+		is_interactions = "/interactions" in base_endpoint
+
+		if is_interactions:
+			if not model:
+				if nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
+					model = nvda_config.conf["VisionAssistant"].get(f"gemini_{task}_model", "").strip()
+				if not model:
+					model = nvda_config.conf["VisionAssistant"].get("model_name", "gemini-flash-latest").strip()
+			if not model or model.lower() in ("default", "auto", ""):
+				model = "gemini-flash-latest"
+			if model in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"):
+				model = "gemini-flash-latest"
+
+			input_data = []
+			if isinstance(prompt, list):
+				has_roles = any(isinstance(turn, dict) and "role" in turn for turn in prompt)
+				if has_roles:
+					for turn in prompt:
+						role = turn.get("role", "user")
+						step_type = "user_input" if role == "user" else "model_output"
+						contents = []
+						for p in turn.get("parts", []):
+							if "text" in p:
+								contents.append({"type": "text", "text": p["text"]})
+							elif "fileData" in p or "file_data" in p:
+								fd = p.get("fileData") or p.get("file_data")
+								mime = fd.get("mimeType") or fd.get("mime_type", "")
+								uri = fd.get("fileUri") or fd.get("file_uri")
+								contents.append({"type": _mime_to_type(mime), "mime_type": mime, "uri": uri})
+							elif "inlineData" in p or "inline_data" in p:
+								idat = p.get("inlineData") or p.get("inline_data")
+								mime = idat.get("mimeType") or idat.get("mime_type", "")
+								contents.append({"type": _mime_to_type(mime), "mime_type": mime, "data": idat.get("data")})
+						if contents:
+							input_data.append({"type": step_type, "content": contents})
+				else:
+					for item in prompt:
+						if isinstance(item, dict):
+							if "parts" in item:
+								for p in item["parts"]:
+									if "text" in p:
+										input_data.append({"type": "text", "text": p["text"]})
+									elif "fileData" in p or "file_data" in p:
+										fd = p.get("fileData") or p.get("file_data")
+										mime = fd.get("mimeType") or fd.get("mime_type", "")
+										uri = fd.get("fileUri") or fd.get("file_uri")
+										input_data.append({"type": _mime_to_type(mime), "mime_type": mime, "uri": uri})
+									elif "inlineData" in p or "inline_data" in p:
+										idat = p.get("inlineData") or p.get("inline_data")
+										mime = idat.get("mimeType") or idat.get("mime_type", "")
+										input_data.append({"type": _mime_to_type(mime), "mime_type": mime, "data": idat.get("data")})
+							elif "type" in item:
+								input_data.append(item)
+			else:
+				if attachments:
+					for att in attachments:
+						mime = att.get("mime_type", "")
+						itype = _mime_to_type(mime)
+						if "file_uri" in att:
+							item = {"type": itype, "mime_type": mime, "uri": att["file_uri"]}
+							if att.get("video_metadata"):
+								item["start_offset"] = att["video_metadata"].get("start_offset")
+								item["end_offset"] = att["video_metadata"].get("end_offset")
+							input_data.append(item)
+						elif "data" in att:
+							input_data.append({"type": itype, "mime_type": mime, "data": att["data"]})
+				if prompt and "transcribe" not in base_endpoint.lower():
+					input_data.append({"type": "text", "text": prompt})
+
+			payload = {
+				"model": model,
+				"input": input_data,
+			}
+			if json_mode:
+				payload["response_format"] = [{"type": "text", "mime_type": "application/json"}]
 		else:
-			parts = []
-			if attachments:
-				for att in attachments:
-					if "file_uri" in att:
-						fd_part = {"fileData": {"mimeType": att["mime_type"], "fileUri": att["file_uri"]}}
-						if att.get("video_metadata"):
-							fd_part["videoMetadata"] = {
-								"startOffset": att["video_metadata"].get("start_offset"),
-								"endOffset": att["video_metadata"].get("end_offset"),
-							}
-						parts.append(fd_part)
-					elif "data" in att:
-						parts.append({"inlineData": {"mimeType": att["mime_type"], "data": att["data"]}})
-			if prompt and "transcribe" not in base_endpoint.lower():
-				parts.append({"text": prompt})
-			contents = [{"parts": parts}]
+			if isinstance(prompt, list):
+				contents = prompt
+			else:
+				parts = []
+				if attachments:
+					for att in attachments:
+						if "file_uri" in att:
+							fd_part = {"fileData": {"mimeType": att["mime_type"], "fileUri": att["file_uri"]}}
+							if att.get("video_metadata"):
+								fd_part["videoMetadata"] = {
+									"startOffset": att["video_metadata"].get("start_offset"),
+									"endOffset": att["video_metadata"].get("end_offset"),
+								}
+							parts.append(fd_part)
+						elif "data" in att:
+							parts.append({"inlineData": {"mimeType": att["mime_type"], "data": att["data"]}})
+				if prompt and "transcribe" not in base_endpoint.lower():
+					parts.append({"text": prompt})
+				contents = [{"parts": parts}]
 
-		payload = {
-			"contents": contents,
-			"safetySettings": [
-				{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
-				{"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
-				{"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
-				{"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
-			],
-		}
-		if json_mode:
-			payload["generationConfig"] = {"responseMimeType": "application/json"}
-		elif task == "chat" and _has_url(contents):
-			payload["tools"] = [{"url_context": {}}]
+			payload = {
+				"contents": contents,
+				"safetySettings": [
+					{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+					{"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
+					{"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
+					{"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
+				],
+			}
+			if json_mode:
+				payload["generationConfig"] = {"responseMimeType": "application/json"}
+			elif task == "chat" and _has_url(contents):
+				payload["tools"] = [{"url_context": {}}]
 
-		if "transcribe" in base_endpoint.lower():
-			s_code = nvda_config.conf["VisionAssistant"].get("source_language", "auto")
-			if s_code and s_code != "auto":
-				bcp_code = s_code.replace("_", "-")
-				if "generationConfig" not in payload:
-					payload["generationConfig"] = {}
-				payload["generationConfig"]["audioTranscriptionConfig"] = {
-					"languageCodes": [bcp_code]
-				}
+			if "transcribe" in base_endpoint.lower():
+				s_code = nvda_config.conf["VisionAssistant"].get("source_language", "auto")
+				if s_code and s_code != "auto":
+					bcp_code = s_code.replace("_", "-")
+					if "generationConfig" not in payload:
+						payload["generationConfig"] = {}
+					payload["generationConfig"]["audioTranscriptionConfig"] = {
+						"languageCodes": [bcp_code]
+					}
 
-		_apply_gemma_thinking_patch(payload, base_endpoint)
+			_apply_gemma_thinking_patch(payload, base_endpoint)
 
 		headers = {
 			"Content-Type": "application/json",
@@ -708,85 +861,130 @@ class GeminiHandler:
 		}
 		headers.update(auth_headers)
 
-		if task == "video" and ":generateContent" in base_endpoint:
-			stream_endpoint = base_endpoint.replace(":generateContent", ":streamGenerateContent")
-			s_connector = "&" if "?" in stream_endpoint else "?"
-			stream_url, stream_headers = _apply_api_key(
-				f"{stream_endpoint}{s_connector}alt=sse", key, headers
-			)
-			req = request.Request(
-				stream_url, data=json.dumps(payload).encode("utf-8"), headers=stream_headers
-			)
+		try:
+			if task == "video":
+				stream_endpoint = base_endpoint
+				if not is_interactions:
+					if ":generateContent" in stream_endpoint:
+						stream_endpoint = stream_endpoint.replace(":generateContent", ":streamGenerateContent")
+				else:
+					payload["stream"] = True
 
-			collected = []
-			block_reason = None
-			safety_blocked = False
-			with GeminiHandler._get_opener(stream_url).open(req, timeout=600) as r:
-				for raw_line in r:
-					line = raw_line.decode("utf-8", "ignore").strip()
-					if not line or not line.startswith("data:"):
-						continue
-					chunk = line[5:].strip()
-					if not chunk or chunk == "[DONE]":
-						continue
+				s_connector = "&" if "?" in stream_endpoint else "?"
+				stream_url, stream_headers = _apply_api_key(
+					f"{stream_endpoint}{s_connector}alt=sse", key, headers
+				)
+				req = request.Request(
+					stream_url, data=json.dumps(payload).encode("utf-8"), headers=stream_headers
+				)
+
+				collected = []
+				block_reason = None
+				safety_blocked = False
+				with GeminiHandler._get_opener(stream_url).open(req, timeout=600) as r:
+					for raw_line in r:
+						line = raw_line.decode("utf-8", "ignore").strip()
+						if not line or not line.startswith("data:"):
+							continue
+						chunk = line[5:].strip()
+						if not chunk or chunk == "[DONE]":
+							continue
+						try:
+							obj = json.loads(chunk)
+						except Exception:
+							continue
+						if is_interactions:
+							delta = obj.get("delta", {})
+							if delta.get("type") == "text" and delta.get("text"):
+								collected.append(delta["text"])
+							elif obj.get("status") == "failed":
+								block_reason = obj.get("error", {}).get("message")
+						else:
+							pf = obj.get("promptFeedback")
+							if pf and pf.get("blockReason"):
+								block_reason = pf["blockReason"]
+							for cand in obj.get("candidates", []):
+								if cand.get("finishReason") == "SAFETY":
+									safety_blocked = True
+								collected.append(_extract_text_from_parts(cand.get("content", {}).get("parts", [])))
+
+				text = "".join(collected)
+				if json_mode and text:
+					clean_j = clean_json_fence(text)
 					try:
-						obj = json.loads(chunk)
+						parsed_j = json.loads(clean_j)
+						if not isinstance(parsed_j, (dict, list)):
+							text = ""
 					except Exception:
-						continue
-					pf = obj.get("promptFeedback")
-					if pf and pf.get("blockReason"):
-						block_reason = pf["blockReason"]
-					for cand in obj.get("candidates", []):
-						if cand.get("finishReason") == "SAFETY":
-							safety_blocked = True
-						collected.append(_extract_text_from_parts(cand.get("content", {}).get("parts", [])))
-
-			text = "".join(collected)
-			if json_mode and text:
-				clean_j = clean_json_fence(text)
-				try:
-					parsed_j = json.loads(clean_j)
-					if not isinstance(parsed_j, (dict, list)):
 						text = ""
-				except Exception:
-					text = ""
 
-			if text:
-				return text
-			if block_reason:
-				# Translators: Error prefix shown when the AI response is blocked by safety filters.
-				return "ERROR:" + _("Blocked by AI Safety Filters: ") + block_reason
-			if safety_blocked:
-				# Translators: Error shown when the AI response is blocked during generation.
-				return "ERROR:" + _("The response was blocked mid-generation by safety filters.")
-			return "ERROR:" + _(
-				# Translators: Generic error message when Gemini returns an empty response.
-				"AI failed to provide a response. This might be due to safety filters or a temporary server issue.",
-			)
-
-		req = request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
-
-		with GeminiHandler._get_opener(url).open(req, timeout=600) as r:
-			res = json.loads(r.read().decode())
-			candidates = res.get("candidates")
-			if not candidates:
-				if "promptFeedback" in res and "blockReason" in res["promptFeedback"]:
-					return (
-						"ERROR:" + _("Blocked by AI Safety Filters: ") + res["promptFeedback"]["blockReason"]
-					)
+				if text:
+					return text
+				if block_reason:
+					# Translators: Error prefix shown when the AI response is blocked by safety filters.
+					return "ERROR:" + _("Blocked by AI Safety Filters: ") + block_reason
+				if safety_blocked:
+					# Translators: Error shown when the AI response is blocked during generation.
+					return "ERROR:" + _("The response was blocked mid-generation by safety filters.")
 				return "ERROR:" + _(
+					# Translators: Generic error message when Gemini returns an empty response.
 					"AI failed to provide a response. This might be due to safety filters or a temporary server issue.",
 				)
 
-			first_candidate = candidates[0]
-			content = first_candidate.get("content", {})
-			parts = content.get("parts", [])
-			if not parts:
-				if first_candidate.get("finishReason") == "SAFETY":
-					return "ERROR:" + _("The response was blocked mid-generation by safety filters.")
-				# Translators: Error shown when the response structure is unexpected or empty.
-				return "ERROR:" + _("AI returned an empty response structure.")
-			return _extract_text_from_parts(parts)
+			req = request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
+
+			with GeminiHandler._get_opener(url).open(req, timeout=600) as r:
+				res = json.loads(r.read().decode())
+				if is_interactions:
+					text_parts = []
+					safety_blocked = False
+					outputs = res.get("outputs", [])
+					for out in outputs:
+						if isinstance(out, dict) and out.get("type") == "text" and out.get("text"):
+							text_parts.append(out["text"])
+					if not text_parts:
+						steps = res.get("steps", [])
+						for step in steps:
+							if step.get("type") in ("model_output", None, "") or "content" in step:
+								for c in step.get("content", []):
+									if isinstance(c, dict) and c.get("type") == "text" and c.get("text"):
+										text_parts.append(c["text"])
+							if step.get("finish_reason") == "SAFETY":
+								safety_blocked = True
+					if text_parts:
+						return "".join(text_parts)
+					if safety_blocked:
+						# Translators: Error shown when the AI response is blocked during generation.
+						return "ERROR:" + _("The response was blocked mid-generation by safety filters.")
+					if res.get("status") == "failed" and "error" in res:
+						return "ERROR:" + res["error"].get("message", "Request failed.")
+					# Translators: Error shown when the response structure is unexpected or empty.
+					return "ERROR:" + _("AI returned an empty response structure.")
+
+				candidates = res.get("candidates")
+				if not candidates:
+					if "promptFeedback" in res and "blockReason" in res["promptFeedback"]:
+						return (
+							"ERROR:" + _("Blocked by AI Safety Filters: ") + res["promptFeedback"]["blockReason"]
+						)
+					return "ERROR:" + _(
+						"AI failed to provide a response. This might be due to safety filters or a temporary server issue.",
+					)
+
+				first_candidate = candidates[0]
+				content = first_candidate.get("content", {})
+				parts = content.get("parts", [])
+				if not parts:
+					if first_candidate.get("finishReason") == "SAFETY":
+						return "ERROR:" + _("The response was blocked mid-generation by safety filters.")
+					# Translators: Error shown when the response structure is unexpected or empty.
+					return "ERROR:" + _("AI returned an empty response structure.")
+				return _extract_text_from_parts(parts)
+		except error.HTTPError as e:
+			e.used_model = model
+			e.task = task
+			raise e
+
 
 	@staticmethod
 	def _call_with_rotation(func_logic, *args, **kwargs):
@@ -896,8 +1094,6 @@ class GeminiHandler:
 		page_range_text="",
 		abort_checker=None,
 	):
-		from ..core import AIHandler
-
 		keys = GeminiHandler._get_api_keys(task="ocr")
 		if not keys:
 			# Translators: Error message for missing API Keys
@@ -908,7 +1104,14 @@ class GeminiHandler:
 		if p_active == "custom":
 			upload_support = nvda_config.conf["VisionAssistant"].get("custom_upload_support", False)
 
-		model = AIHandler.get_endpoint("ocr").split("/")[-1].split(":")[0]
+		if p_active == "custom":
+			model = nvda_config.conf["VisionAssistant"].get("custom_ocr_model", "").strip() or nvda_config.conf["VisionAssistant"]["custom_model_name"].strip()
+		elif nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
+			model = nvda_config.conf["VisionAssistant"].get("gemini_ocr_model", "").strip() or nvda_config.conf["VisionAssistant"].get("model_name", "gemini-flash-latest").strip()
+		else:
+			model = nvda_config.conf["VisionAssistant"].get("model_name", "gemini-flash-latest").strip()
+		if not model or model.lower() in ("default", "auto", ""):
+			model = "gemini-flash-latest"
 
 		if not upload_support:
 			try:
@@ -938,7 +1141,7 @@ class GeminiHandler:
 				)
 				if error_contract.is_ai_error(res_text):
 					return [res_text]
-				return res_text.split("[[[PAGE_SEP]]]")
+				return split_page_separators(res_text)
 			except Exception as e:
 				return ["ERROR:" + str(e)]
 
@@ -951,11 +1154,11 @@ class GeminiHandler:
 			key = keys[idx]
 			try:
 
-				def local_report(msg):
+				def local_report(msg, cancel=True):
 					if plugin_state.plugin_instance:
-						plugin_state.plugin_instance.report_status(msg)
+						plugin_state.plugin_instance.report_status(msg, cancel=cancel)
 					else:
-						core.callLater(0, ui.message, msg)
+						plugin_state.speak_status(msg, cancel=cancel)
 
 				try:
 					uri, _dur = GeminiHandler._upload_file_common(
@@ -1017,7 +1220,7 @@ class GeminiHandler:
 
 					if res and not error_contract.is_ai_error(res):
 						GeminiHandler._working_key_idx = idx
-						return res.split("[[[PAGE_SEP]]]")
+						return split_page_separators(res)
 
 					err_msg = (
 						error_contract.ai_error_message(res)
@@ -1037,13 +1240,7 @@ class GeminiHandler:
 					if error_contract.is_hard_error(err_msg_lower):
 						return [res]
 
-					delay_sec = 0
-					match = re.search(r"retry in ([\d\.]+)s", err_msg_lower)
-					if match:
-						try:
-							delay_sec = float(match.group(1))
-						except Exception as e:
-							log.debug(f"Retry delay parse failed: {e}")
+					delay_sec = _parse_retry_delay_seconds(err_msg) or 0
 
 					if delay_sec > 0:
 						if plugin_state.plugin_instance:
@@ -1117,6 +1314,63 @@ class GeminiHandler:
 			url = AIHandler.get_endpoint("chat")
 			full_url, chat_headers = _apply_api_key(url, key, {"Content-Type": "application/json"})
 
+			if "/interactions" in url:
+				input_steps = []
+				for turn in hist:
+					role = turn.get("role", "user")
+					step_type = "user_input" if role == "user" else "model_output"
+					contents = []
+					for part in turn.get("parts", []):
+						if "text" in part:
+							contents.append({"type": "text", "text": part["text"]})
+						elif "fileData" in part or "file_data" in part:
+							fd = part.get("fileData") or part.get("file_data")
+							m_type = fd.get("mimeType") or fd.get("mime_type", "")
+							uri = fd.get("fileUri") or fd.get("file_uri")
+							contents.append({"type": _mime_to_type(m_type), "mime_type": m_type, "uri": uri})
+						elif "inlineData" in part or "inline_data" in part:
+							idat = part.get("inlineData") or part.get("inline_data")
+							m_type = idat.get("mimeType") or idat.get("mime_type", "")
+							contents.append({"type": _mime_to_type(m_type), "mime_type": m_type, "data": idat.get("data")})
+					if contents:
+						input_steps.append({"type": step_type, "content": contents})
+
+				user_contents = []
+				if uri:
+					user_contents.append({"type": _mime_to_type(mime), "mime_type": mime, "uri": uri})
+				elif f_data:
+					user_contents.append({"type": _mime_to_type(mime), "mime_type": mime, "data": f_data})
+				if msg:
+					user_contents.append({"type": "text", "text": msg})
+				if user_contents:
+					input_steps.append({"type": "user_input", "content": user_contents})
+
+				p_active = nvda_config.conf["VisionAssistant"]["active_provider"]
+				model = ""
+				if p_active == "custom":
+					model = nvda_config.conf["VisionAssistant"]["custom_model_name"].strip()
+				if not model:
+					model = nvda_config.conf["VisionAssistant"].get("model_name", "gemini-flash-latest").strip()
+				if not model or model.lower() in ("default", "auto", ""):
+					model = "gemini-flash-latest"
+				if model in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"):
+					model = "gemini-flash-latest"
+
+				payload = {
+					"model": model,
+					"input": input_steps,
+				}
+
+				req = request.Request(full_url, data=json.dumps(payload).encode("utf-8"), headers=chat_headers)
+				with GeminiHandler._get_opener().open(req, timeout=120) as r:
+					res = json.loads(r.read().decode())
+					for step in res.get("steps", []):
+						if step.get("type") == "model_output":
+							for c in step.get("content", []):
+								if c.get("type") == "text":
+									return c.get("text", "")
+					return ""
+
 			contents = list(hist)
 			user_parts = []
 			if uri:
@@ -1140,6 +1394,7 @@ class GeminiHandler:
 				res = json.loads(r.read().decode())
 				parts = res["candidates"][0]["content"].get("parts", [])
 				return _extract_text_from_parts(parts)
+
 
 		forced_key = GeminiHandler._get_registered_key(file_uri) if file_uri else None
 		if forced_key:
@@ -1250,6 +1505,7 @@ class GeminiHandler:
 				"video/mp4",
 				key,
 				abort_checker=abort_checker,
+				task="video",
 			)
 			return uri
 		except Exception as e:
@@ -1270,9 +1526,9 @@ class GeminiHandler:
 		GeminiHandler._last_upload_fatal = False
 		_cache_key = cache_path if cache_path and os.path.isfile(cache_path) else file_path
 		if os.path.isfile(file_path) and num_keys > 0:
-			cached_uri, cached_dur = GeminiHandler._get_cached_video_uri(_cache_key, keys[0])
+			cached_uri, cached_dur, cached_key = GeminiHandler.find_cached_video(_cache_key, keys=keys)
 			if cached_uri:
-				return cached_uri, cached_dur, keys[0]
+				return cached_uri, cached_dur, cached_key
 		for i in range(num_keys):
 			if abort_checker and abort_checker():
 				return None, None, None
@@ -1327,51 +1583,65 @@ class GeminiHandler:
 
 			idx = GeminiHandler._working_key_idx % num_keys
 			key = keys[idx]
+			log.debug(f"Video task: Trying key index {idx}/{num_keys}")
 
 			if not is_direct and key != current_key:
 				current_uri = None
 
 			try:
 				if not current_uri and not is_direct:
-					if not file_path and ensure_local_cb:
-						file_path = ensure_local_cb()
-					if abort_checker and abort_checker():
-						return None, None, None
+					_cache_lookup_path = cache_path if cache_path and os.path.isfile(cache_path) else file_path
+					if _cache_lookup_path and os.path.isfile(_cache_lookup_path):
+						c_uri, _c_dur, c_key = GeminiHandler.find_cached_video(
+							_cache_lookup_path, preferred_key=current_key or key, keys=keys
+						)
+						if c_uri and c_key:
+							current_uri = c_uri
+							current_key = c_key
+							key = c_key
+							idx = keys.index(c_key)
+							GeminiHandler._working_key_idx = idx
 
-					if file_path:
-						_cache_key = cache_path if cache_path and os.path.isfile(cache_path) else file_path
-						if os.path.isfile(file_path):
-							cached_uri, _cached_dur = GeminiHandler._get_cached_video_uri(_cache_key, key)
-							if cached_uri:
-								current_uri = cached_uri
-						if not current_uri:
-							if report_callback and os.path.isfile(file_path):
-								file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
-								upload_status = _(
-									# Translators: Status message indicating video upload progress with file size in MB and retry attempt numbers.
-									"Uploading to AI ({size:.1f} MB) (Key {current}/{total})..."
-								).format(
-									size=file_size_mb,
-									current=idx + 1,
-									total=num_keys,
-								)
-								report_callback(upload_status)
+					if not current_uri:
+						if not file_path and ensure_local_cb:
+							file_path = ensure_local_cb()
+						if abort_checker and abort_checker():
+							return None, None, None
 
-							current_uri = GeminiHandler._upload_video_with_key(file_path, key, abort_checker)
+						if file_path:
+							_cache_key = cache_path if cache_path and os.path.isfile(cache_path) else file_path
+							if os.path.isfile(file_path):
+								cached_uri, _cached_dur = GeminiHandler._get_cached_video_uri(_cache_key, key)
+								if cached_uri:
+									current_uri = cached_uri
 							if not current_uri:
-								if report_callback:
-									# Translators: Message reported when a file upload fails and the system is retrying.
-									report_callback(_("Upload failed. Retrying..."))
-								time.sleep(2.0)
-								keys_exhausted += 1
-								GeminiHandler._working_key_idx = (GeminiHandler._working_key_idx + 1) % num_keys
-								continue
-							try:
-								dur = GeminiHandler._file_durations.get(current_uri)
-								GeminiHandler._set_cached_video_uri(_cache_key, current_uri, dur, key)
-							except Exception:
-								pass
-					current_key = key
+								if report_callback and os.path.isfile(file_path):
+									file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
+									upload_status = _(
+										# Translators: Status message indicating video upload progress with file size in MB and retry attempt numbers.
+										"Uploading to AI ({size:.1f} MB) (Key {current}/{total})..."
+									).format(
+										size=file_size_mb,
+										current=idx + 1,
+										total=num_keys,
+									)
+									report_callback(upload_status)
+
+								current_uri = GeminiHandler._upload_video_with_key(file_path, key, abort_checker)
+								if not current_uri:
+									if report_callback:
+										# Translators: Message reported when a file upload fails and the system is retrying.
+										report_callback(_("Upload failed. Retrying..."))
+									time.sleep(2.0)
+									keys_exhausted += 1
+									GeminiHandler._working_key_idx = (GeminiHandler._working_key_idx + 1) % num_keys
+									continue
+								try:
+									dur = GeminiHandler._file_durations.get(current_uri)
+									GeminiHandler._set_cached_video_uri(_cache_key, current_uri, dur, key)
+								except Exception:
+									pass
+						current_key = key
 				elif is_direct and not current_uri:
 					current_uri = file_path
 					current_key = key
@@ -1433,21 +1703,6 @@ class GeminiHandler:
 					)
 					err_msg_lower = err_msg.lower()
 
-					is_fatal_error = (
-						error_contract.is_daily_quota_error(err_msg_lower)
-						or error_contract.is_key_exhausted_error(err_msg_lower)
-					)
-
-					if is_fatal_error:
-						v_delay = _parse_retry_delay_seconds(err_msg)
-						if v_delay and v_delay > 60:
-							GeminiHandler._ban_key(key, minutes=v_delay / 60.0)
-						elif error_contract.is_daily_quota_error(err_msg_lower):
-							GeminiHandler._ban_key(key)
-						elif num_keys > 1:
-							GeminiHandler._ban_key(key, minutes=5)
-						break
-
 					if error_contract.is_file_access_error(err_msg_lower):
 						try:
 							_ck = cache_path if cache_path and os.path.isfile(cache_path) else file_path
@@ -1464,25 +1719,48 @@ class GeminiHandler:
 					if error_contract.is_hard_error(err_msg_lower):
 						return res, current_uri, current_key
 
+					v_model = GeminiHandler._get_current_model_for_ban(task="video")
+					if error_contract.is_daily_quota_error(err_msg_lower):
+						log.warning(
+							f"Video task: Key index {idx} exceeded daily quota ({err_msg}). Rotating key..."
+						)
+						GeminiHandler._ban_key(key, model=v_model, task="video")
+						break
+
 					delay_sec = _parse_retry_delay_seconds(err_msg) or 0
+					is_key_exhausted = error_contract.is_key_exhausted_error(err_msg_lower)
 
 					if delay_sec > 0:
-						if num_keys > 1:
+						if delay_sec <= 90 and attempt < 2:
 							log.warning(
-								f"Video task: Key index {idx} rate-limited with delay. Rotating to next key..."
+								f"Video task: Key index {idx} rate-limited (waiting {delay_sec:.1f}s). Retrying on current key (Attempt {attempt + 1}/10)..."
 							)
-							break
-						if report_callback:
-							report_callback(
-								_("Rate limit reached. Waiting {sec}s before retry...").format(
-									sec=int(delay_sec),
-								),
-							)
-						for step in range(int(delay_sec * 2) + 2):
-							if abort_checker and abort_checker():
-								return None, None, None
-							time.sleep(0.5)
-						continue
+							if report_callback:
+								report_callback(
+									_("Rate limit reached. Waiting {sec}s before retry...").format(
+										sec=int(delay_sec) + 1,
+									)
+								)
+							for step in range(int((delay_sec + 1) * 2)):
+								if abort_checker and abort_checker():
+									return None, None, None
+								time.sleep(0.5)
+							continue
+
+						log.warning(
+							f"Video task: Key index {idx} rate limit exceeded with cooldown ({err_msg}). Rotating key..."
+						)
+						cooldown_min = (delay_sec + 2) / 60.0
+						GeminiHandler._ban_key(key, minutes=cooldown_min, model=v_model, task="video")
+						break
+
+					if is_key_exhausted:
+						log.warning(
+							f"Video task: Key index {idx} exhausted without retry delay ({err_msg}). Rotating key..."
+						)
+						if num_keys > 1:
+							GeminiHandler._ban_key(key, minutes=5, model=v_model, task="video")
+						break
 
 					if report_callback:
 						report_callback(
@@ -1492,7 +1770,7 @@ class GeminiHandler:
 							).format(error=err_msg, current=attempt + 1, total=10),
 						)
 
-					time_limit_sleep = 5.0 * (attempt + 1)
+					time_limit_sleep = (5.0 * (attempt + 1)) + random.uniform(0.5, 2.0)
 					for step in range(int(time_limit_sleep * 2)):
 						if abort_checker and abort_checker():
 							return None, None, None
@@ -1507,11 +1785,16 @@ class GeminiHandler:
 				keys_exhausted += 1
 				if keys_exhausted < num_keys:
 					GeminiHandler._working_key_idx = (GeminiHandler._working_key_idx + 1) % num_keys
+					next_idx = GeminiHandler._working_key_idx
+					log.info(
+						f"Video task: Rotated to key index {next_idx} ({keys_exhausted}/{num_keys} exhausted)"
+					)
 					if report_callback:
 						report_callback(
 							_("Daily quota exhausted or retries failed. Rotating key and re-uploading..."),
 						)
 				else:
+					log.error(f"Video task: All {num_keys} API keys exhausted.")
 					if report_callback:
 						# Translators: Message reported when all available API keys have reached their usage limits.
 						report_callback(_("All API keys exhausted or server unavailable."))

@@ -6,7 +6,6 @@ import http.server
 import json
 import logging
 import os
-import secrets
 import threading
 import time
 import urllib.error
@@ -52,20 +51,10 @@ class GeminiKeysError(Exception):
 
 
 def _token_urlsafe(nbytes=32):
-	try:
-		if hasattr(secrets, "token_urlsafe"):
-			return secrets.token_urlsafe(nbytes)
-	except Exception:
-		pass
 	return base64.urlsafe_b64encode(os.urandom(nbytes)).rstrip(b"=").decode("ascii")
 
 
 def _token_hex(nbytes=4):
-	try:
-		if hasattr(secrets, "token_hex"):
-			return secrets.token_hex(nbytes)
-	except Exception:
-		pass
 	return os.urandom(nbytes).hex()
 
 

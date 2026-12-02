@@ -23,6 +23,7 @@ with warnings.catch_warnings():
 import wx
 
 import addonHandler
+import api
 import config as nvda_config
 import ui
 import core
@@ -110,8 +111,16 @@ class AmbientStartDialog(wx.Dialog):
 		initial_audio_source="system",
 		initial_ptt=True,
 		initial_style="brief",
+		devices=None,
 	):
 		self._modes = list(modes)
+		if devices is None:
+			devices = getattr(plugin_state.plugin_instance, "_webcam_devices", None) or []
+		phone_cam_enabled = nvda_config.conf["VisionAssistant"].get("phone_camera_enabled", True)
+		cam_choices = list(devices)
+		if phone_cam_enabled and vision_config.PHONE_CAMERA_DEVICE_LABEL not in cam_choices:
+			cam_choices.append(vision_config.PHONE_CAMERA_DEVICE_LABEL)
+		self._cam_choices = cam_choices
 		# Translators: Title of the dialog that starts the Ambient Observer.
 		super().__init__(parent, title=_("Ambient Observer"), size=(470, 320))
 		sizer = wx.BoxSizer(wx.VERTICAL)
@@ -146,6 +155,30 @@ class AmbientStartDialog(wx.Dialog):
 		)
 		self.cmb_audio.SetSelection(audio_index)
 		g_sizer.Add(self.cmb_audio, 1, wx.EXPAND)
+
+		# Translators: Label for selecting which camera is used in Webcam Watcher mode.
+		self.lbl_camera = wx.StaticText(self, label=_("Camera:"))
+		g_sizer.Add(self.lbl_camera, 0, wx.ALIGN_CENTER_VERTICAL)
+		cam_row = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: Fallback label when no named cameras are found in camera selection lists.
+		self.cmb_camera = wx.Choice(self, choices=self._cam_choices or [_("Default Camera")])
+		saved_cam = nvda_config.conf["VisionAssistant"].get("live_webcam_device", "")
+		if (saved_cam == vision_config.PHONE_CAMERA_DEVICE_ID or saved_cam == vision_config.PHONE_CAMERA_DEVICE_LABEL) and vision_config.PHONE_CAMERA_DEVICE_LABEL in self._cam_choices:
+			cam_idx = self._cam_choices.index(vision_config.PHONE_CAMERA_DEVICE_LABEL)
+		elif saved_cam in self._cam_choices:
+			cam_idx = self._cam_choices.index(saved_cam)
+		else:
+			cam_idx = 0
+		self.cmb_camera.SetSelection(cam_idx)
+		self.cmb_camera.Bind(wx.EVT_CHOICE, self.on_camera_change)
+		cam_row.Add(self.cmb_camera, 1, wx.EXPAND | wx.RIGHT, 5)
+
+		# Translators: Button in the Ambient Observer dialog to copy the phone camera link to the clipboard.
+		self.btn_copy_phone = wx.Button(self, label=_("Copy Phone Link"))
+		self.btn_copy_phone.Bind(wx.EVT_BUTTON, self.on_copy_phone_link)
+		cam_row.Add(self.btn_copy_phone, 0)
+		self.cam_row = cam_row
+		g_sizer.Add(cam_row, 1, wx.EXPAND)
 
 		# Translators: Label for the optional description of what the user is doing while observing the screen or webcam.
 		self.lbl_context = wx.StaticText(self, label=_("About what I am doing:"))
@@ -184,8 +217,16 @@ class AmbientStartDialog(wx.Dialog):
 
 		# Translators: Checkbox to enable Push to Talk for the webcam Live Assistant session started by the observer.
 		self.chk_ptt = wx.CheckBox(self, label=_("Ask questions with Push to Talk"))
-		self.chk_ptt.SetValue(bool(initial_ptt))
+		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
+		self.chk_ptt.SetValue(bool(initial_ptt and ptt_enabled))
+		self.chk_ptt.Show(initial_mode == "webcam" and ptt_enabled)
 		sizer.Add(self.chk_ptt, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 15)
+
+		# Translators: Title for the audio ducking prompt.
+		self.chk_ducking = wx.CheckBox(self, label=_("Audio Ducking"))
+		ducking_val = nvda_config.conf["VisionAssistant"].get("ambient_audio_ducking", False)
+		self.chk_ducking.SetValue(bool(ducking_val))
+		sizer.Add(self.chk_ducking, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 15)
 
 		btn_sizer = wx.BoxSizer(wx.HORIZONTAL)
 		# Translators: Button to start the Ambient Observer with the selected options.
@@ -224,7 +265,18 @@ class AmbientStartDialog(wx.Dialog):
 		self.cmb_context.Show(not needs_audio)
 		self.lbl_style.Show(not needs_audio)
 		self.cmb_style.Show(not needs_audio)
-		self.chk_ptt.Show(mode == "webcam")
+		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
+		self.chk_ptt.Show(mode == "webcam" and ptt_enabled)
+		if not ptt_enabled:
+			self.chk_ptt.SetValue(False)
+		self.chk_ducking.Show(mode in ("audio", "screen"))
+		is_webcam = mode == "webcam"
+		show_cam = is_webcam and bool(getattr(self, "_cam_choices", None))
+		if hasattr(self, "lbl_camera"):
+			self.lbl_camera.Show(show_cam)
+		if hasattr(self, "cmb_camera"):
+			self.cmb_camera.Show(show_cam)
+		self._update_copy_phone_button()
 		if not needs_audio:
 			current = self.cmb_context.GetValue().strip()
 			options = self._context_options()
@@ -245,7 +297,7 @@ class AmbientStartDialog(wx.Dialog):
 	def _hint_for_mode(self, mode):
 		if mode == "webcam":
 			# Translators: Hint shown in the Ambient Observer start dialog for the webcam mode.
-			return _("The Live Assistant window opens with the webcam, so you can ask questions at any time.")
+			return _("Continuously observes and describes what the camera sees, while allowing you to talk and ask questions at any time.")
 		if mode == "audio":
 			# Translators: Hint shown in the Ambient Observer start dialog for the audio translation mode.
 			return _("Translates continuously what the selected audio source hears.")
@@ -276,6 +328,45 @@ class AmbientStartDialog(wx.Dialog):
 			style_index = 0
 		style = vision_config.AMBIENT_STYLE_LIST[style_index][0]
 		return mode, target_code, context_key, audio_source, bool(self.chk_ptt.Value), style
+
+	def get_ducking(self):
+		return bool(self.chk_ducking.GetValue())
+
+	def _update_copy_phone_button(self):
+		if not hasattr(self, "btn_copy_phone") or not hasattr(self, "cmb_camera"):
+			return
+		mode = self._selected_mode()
+		is_webcam = mode == "webcam"
+		is_phone = False
+		if is_webcam and getattr(self, "_cam_choices", None):
+			idx = self.cmb_camera.GetSelection()
+			if idx != wx.NOT_FOUND and idx < len(self._cam_choices):
+				sel_name = self._cam_choices[idx]
+				is_phone = (sel_name == vision_config.PHONE_CAMERA_DEVICE_LABEL or sel_name == vision_config.PHONE_CAMERA_DEVICE_ID)
+		self.btn_copy_phone.Show(is_webcam and is_phone)
+		self.Layout()
+
+	def on_camera_change(self, event):
+		self._update_copy_phone_button()
+
+	def on_copy_phone_link(self, event):
+		from ..features.phone_camera import get_phone_camera_url
+		url = get_phone_camera_url()
+		if api.copyToClip(url):
+			# Translators: Notification spoken when the phone camera link has been copied to the clipboard.
+			ui.message(_("Phone camera link copied to clipboard: {url}").format(url=url))
+		else:
+			# Translators: Error notification when copying link to clipboard fails.
+			ui.message(_("Failed to copy link to clipboard."))
+
+	def get_camera(self):
+		if not getattr(self, "_cam_choices", None) or not hasattr(self, "cmb_camera"):
+			return ""
+		idx = self.cmb_camera.GetSelection()
+		if idx == wx.NOT_FOUND or idx >= len(self._cam_choices):
+			return ""
+		val = self._cam_choices[idx]
+		return vision_config.PHONE_CAMERA_DEVICE_ID if val == vision_config.PHONE_CAMERA_DEVICE_LABEL else val
 
 
 class _CharacterEditDialog(wx.Dialog):
@@ -652,7 +743,12 @@ class VideoSourceDialog(wx.Dialog):
 		sizer.Add(hbox, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 10)
 
 		# Translators: Option to generate an Audio Description SRT file.
-		choices = [_("General Video Analysis"), _("Generate Audio Description (SRT File)")]
+		choices = [
+			_("General Video Analysis"),
+			_("Generate Audio Description (SRT File)"),
+			# Translators: Option in video analysis dialog to generate spoken dialogue subtitles in SRT format.
+			_("Generate Dialogue Subtitles (SRT File)"),
+		]
 		self.action_choice = wx.RadioBox(
 			self,
 			# Translators: Label for the video action radio box
@@ -678,6 +774,29 @@ class VideoSourceDialog(wx.Dialog):
 		self.disclaimer_check.SetValue(nvda_config.conf["VisionAssistant"].get("video_add_disclaimer", True))
 		sizer.Add(self.disclaimer_check, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 		self.disclaimer_check.Show(False)
+
+		# Translators: Checkbox label to translate video subtitles.
+		self.translate_sub_check = wx.CheckBox(self, label=_("Translate subtitles"))
+		self.translate_sub_check.SetValue(
+			nvda_config.conf["VisionAssistant"].get("video_translate_subtitles", False),
+		)
+		self.translate_sub_check.Bind(wx.EVT_CHECKBOX, self.on_translate_sub_toggle)
+		sizer.Add(self.translate_sub_check, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+		self.translate_sub_check.Show(False)
+
+		sub_lang_box = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: Label for the subtitle translation target language choice.
+		self.lbl_sub_lang = wx.StaticText(self, label=_("Target Language:"))
+		sub_lang_box.Add(self.lbl_sub_lang, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
+		self.cmb_sub_lang = wx.Choice(self, choices=vision_config.TARGET_NAMES)
+		curr_t_code = nvda_config.conf["VisionAssistant"].get("video_subtitle_target_language") or nvda_config.conf["VisionAssistant"].get("target_language", "en")
+		t_idx = next((i for i, x in enumerate(vision_config.TARGET_LIST) if x[1] == curr_t_code), 0)
+		self.cmb_sub_lang.SetSelection(t_idx)
+		self.cmb_sub_lang.Enable(self.translate_sub_check.GetValue())
+		sub_lang_box.Add(self.cmb_sub_lang, 1, wx.EXPAND)
+		sizer.Add(sub_lang_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+		self.lbl_sub_lang.Show(False)
+		self.cmb_sub_lang.Show(False)
 
 		# Translators: Label for the series or movie selection combo box in the video dialog.
 		self.series_label = wx.StaticText(self, label=_("Series / Movie:"))
@@ -800,19 +919,45 @@ class VideoSourceDialog(wx.Dialog):
 				self.url_input.SetValue(self.local_path)
 
 	def on_action_change(self, event):
-		is_srt = self.action_choice.GetSelection() == 1
-		self.chars_as_sub_check.Show(is_srt)
-		self.disclaimer_check.Show(is_srt)
-		self.series_label.Show(is_srt)
-		self.series_combo.Show(is_srt)
-		self.btn_manage_series.Show(is_srt)
+		sel = self.action_choice.GetSelection()
+		is_ad = sel == 1
+		is_sub = sel == 2
+		self.chars_as_sub_check.Show(is_ad)
+		self.disclaimer_check.Show(is_ad or is_sub)
+		self.series_label.Show(is_ad)
+		self.series_combo.Show(is_ad)
+		self.btn_manage_series.Show(is_ad)
+		self.translate_sub_check.Show(is_sub)
+		self.lbl_sub_lang.Show(is_sub)
+		self.cmb_sub_lang.Show(is_sub)
+		self.cmb_sub_lang.Enable(self.translate_sub_check.GetValue())
 		self.Layout()
+
+	def on_translate_sub_toggle(self, event):
+		self.cmb_sub_lang.Enable(self.translate_sub_check.GetValue())
+
+	def selected_target_lang(self):
+		idx = self.cmb_sub_lang.GetSelection()
+		if idx != wx.NOT_FOUND and idx < len(vision_config.TARGET_LIST):
+			return vision_config.TARGET_LIST[idx][1]
+		return nvda_config.conf["VisionAssistant"].get("target_language", "en")
+
+	def selected_target_lang_name(self):
+		idx = self.cmb_sub_lang.GetSelection()
+		if idx != wx.NOT_FOUND and idx < len(vision_config.TARGET_NAMES):
+			return vision_config.TARGET_NAMES[idx]
+		return vision_config.get_lang_name("target_language")
 
 
 class VideoSRTProgressDialog(wx.Dialog):
-	def __init__(self, parent, regenerate_cb=None, original_path=None, series_name=None):
-		# Translators: Title of the progress dialog when generating SRT
-		title = _("{name} - Generating Audio Description").format(name=vision_config.ADDON_NAME)
+	def __init__(self, parent, regenerate_cb=None, original_path=None, series_name=None, mode="ad"):
+		self.mode = mode
+		if self.mode == "subtitles":
+			# Translators: Title of the progress dialog when generating dialogue subtitles
+			title = _("{name} - Generating Subtitles").format(name=vision_config.ADDON_NAME)
+		else:
+			# Translators: Title of the progress dialog when generating SRT
+			title = _("{name} - Generating Audio Description").format(name=vision_config.ADDON_NAME)
 		super().__init__(
 			parent,
 			title=title,
@@ -1290,8 +1435,16 @@ class VideoSRTProgressDialog(wx.Dialog):
 			return
 		self.srt_content = srt_content
 		self.is_srt_done = True
-		# Translators: Title of the dialog when generation is successfully finished
-		success_title = _("{name} - Audio Description Ready").format(name=vision_config.ADDON_NAME)
+		if getattr(self, "mode", "ad") == "subtitles":
+			# Translators: Title of the dialog when subtitle generation is successfully finished
+			success_title = _("{name} - Subtitles Ready").format(name=vision_config.ADDON_NAME)
+			# Translators: Success announcement when subtitle generation is complete
+			success_msg = _("Subtitles generated successfully! You can read the subtitle content in the text box.")
+		else:
+			# Translators: Title of the dialog when generation is successfully finished
+			success_title = _("{name} - Audio Description Ready").format(name=vision_config.ADDON_NAME)
+			# Translators: Success announcement when generation is complete
+			success_msg = _("Audio description generated successfully! You can read the subtitle content in the text box.")
 		self.SetTitle(success_title)
 		self.txt_status.SetValue(srt_content)
 		self.btn_save.Enable()
@@ -1301,12 +1454,7 @@ class VideoSRTProgressDialog(wx.Dialog):
 		self._update_variant_visibility()
 		self.txt_status.SetFocus()
 		tones.beep(1000, 100)
-		core.callLater(
-			0,
-			ui.message,
-			# Translators: Success announcement when generation is complete
-			_("Audio description generated successfully! You can read the subtitle content in the text box."),
-		)
+		core.callLater(0, ui.message, success_msg)
 
 	def on_error(self, err_msg):
 		if self.abort:
@@ -1322,7 +1470,11 @@ class VideoSRTProgressDialog(wx.Dialog):
 	def _begin_generation_state(self):
 		self.abort = False
 		self.is_srt_done = False
-		generating_title = _("{name} - Generating Audio Description").format(name=vision_config.ADDON_NAME)
+		if getattr(self, "mode", "ad") == "subtitles":
+			# Translators: Title of the progress dialog when generating dialogue subtitles
+			generating_title = _("{name} - Generating Subtitles").format(name=vision_config.ADDON_NAME)
+		else:
+			generating_title = _("{name} - Generating Audio Description").format(name=vision_config.ADDON_NAME)
 		self.SetTitle(generating_title)
 		self.btn_save.Disable()
 		self.btn_regenerate.Disable()
@@ -1343,10 +1495,17 @@ class VideoSRTProgressDialog(wx.Dialog):
 	def show_try_again(self, err_msg):
 		if self.abort:
 			return
+		clean_err = str(err_msg or "").strip()
+		clean_lines = [
+			line.strip()
+			for line in clean_err.split("\n")
+			if line.strip() and not line.strip().startswith("For more information") and not line.strip().startswith("To monitor your current usage")
+		]
+		display_err = "\n".join(clean_lines) if clean_lines else clean_err
 		self.update_status(
 			# Translators: Status message shown when a temporary server error interrupts SRT generation and the user can retry.
 			_("Temporary server error: {err}\nPress Try Again to continue from where it stopped.").format(
-				err=err_msg,
+				err=display_err,
 			),
 		)
 		self.btn_try_again.Show()
@@ -1366,12 +1525,14 @@ class VideoSRTProgressDialog(wx.Dialog):
 		if not self.srt_content:
 			return
 
-		default_name = "Audio_Description.srt"
+		is_sub = getattr(self, "mode", "ad") == "subtitles"
+		default_name = "Subtitles.srt" if is_sub else "Audio_Description.srt"
 		if getattr(self, "original_path", None):
 			if str(self.original_path).startswith("http"):
-				default_name = "Online_Video_Description.srt"
+				default_name = "Online_Video.srt" if is_sub else "Online_Video_Description.srt"
 			else:
-				default_name = os.path.splitext(os.path.basename(self.original_path))[0] + ".srt"
+				base = os.path.splitext(os.path.basename(self.original_path))[0]
+				default_name = f"{base}.srt"
 
 		default_dir = ""
 		if getattr(self, "original_path", None) and not str(self.original_path).startswith("http"):
@@ -1379,8 +1540,12 @@ class VideoSRTProgressDialog(wx.Dialog):
 			if os.path.isdir(d):
 				default_dir = d
 
-		# Translators: File dialog title for saving the generated SRT file
-		save_title = _("Save Audio Description")
+		if is_sub:
+			# Translators: File dialog title for saving the generated Subtitles SRT file
+			save_title = _("Save Subtitles")
+		else:
+			# Translators: File dialog title for saving the generated SRT file
+			save_title = _("Save Audio Description")
 		gui.mainFrame.prePopup()
 		try:
 			with wx.FileDialog(
@@ -1516,23 +1681,35 @@ class VideoSRTProgressDialog(wx.Dialog):
 		if is_online:
 			gui.mainFrame.prePopup()
 			try:
-				warn_msg = _(
-					# Translators: Warning prompt for online videos indicating that the output will only contain narration.
-					"Because the source is an online video, the final file will ONLY contain the AI voice narration (synced to the timestamps) and will NOT include the original background audio of the video. Do you want to proceed?",
+				ask_msg = _(
+					# Translators: Prompt asking whether user wants to pick a local audio/video file for mixing with online narration.
+					"Because the source is an online video, the audio will only contain narration.\n\n"
+					"Do you want to select a corresponding local video or audio file to mix with the narration?",
 				)
-				# Translators: Title of the warning dialog when opening an online video link.
-				online_title = _("Online Video Mode")
+				# Translators: Title of the dialog prompting to select a local media file for mixing.
+				ask_title = _("Online Video Mode")
 				with wx.MessageDialog(
 					self,
-					warn_msg,
-					online_title,
-					wx.YES_NO | wx.ICON_WARNING,
+					ask_msg,
+					ask_title,
+					wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION,
 				) as dlg:
-					if dlg.ShowModal() != wx.ID_YES:
+					res = dlg.ShowModal()
+					if res == wx.ID_CANCEL:
 						return
+					if res == wx.ID_YES:
+						# Translators: File dialog wildcard for media files
+						wildcard = _("Media Files (*.mp4;*.mkv;*.avi;*.webm;*.mp3;*.m4a;*.wav)|*.mp4;*.mkv;*.avi;*.webm;*.mp3;*.m4a;*.wav|All files (*.*)|*.*")
+						# Translators: Title of file dialog to choose local media
+						with wx.FileDialog(self, _("Select Local Video or Audio"), wildcard=wildcard, style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fdlg:
+							if fdlg.ShowModal() == wx.ID_OK:
+								video_path = fdlg.GetPath()
+								has_video = bool(video_path and os.path.exists(video_path))
+								is_online = not has_video
 			finally:
 				gui.mainFrame.postPopup()
-		else:
+
+		if not is_online:
 			# Translators: Title of the narration mode selection dialog.
 			title_dlg = _("Select Narration Mode")
 			# Translators: Instruction prompt for narration mode selection.
@@ -1574,13 +1751,21 @@ class VideoSRTProgressDialog(wx.Dialog):
 			if os.path.isdir(d):
 				default_dir = d
 
+		is_video_source = has_video and not str(video_path).lower().endswith((".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac"))
+		allow_video_out = is_video_source and mode_selection == 0
+		save_wildcard = (
+			"MP3 (*.mp3)|*.mp3|MP4 (*.mp4)|*.mp4|MKV (*.mkv)|*.mkv"
+			if allow_video_out
+			else "MP3 (*.mp3)|*.mp3"
+		)
+
 		gui.mainFrame.prePopup()
 		try:
 			with wx.FileDialog(
 				gui.mainFrame,
 				# Translators: Button label or menu item to save the generated AI audio narration synced to the video.
 				_("Save Synced Narration"),
-				wildcard="MP3 Files (*.mp3)|*.mp3",
+				wildcard=save_wildcard,
 				defaultDir=default_dir,
 				defaultFile=default_name,
 				style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT,
@@ -1594,8 +1779,11 @@ class VideoSRTProgressDialog(wx.Dialog):
 
 		if not output_path:
 			return
-		if not output_path.lower().endswith(".mp3"):
+		out_ext = os.path.splitext(output_path)[1].lower()
+		if out_ext not in (".mp3", ".mp4", ".mkv"):
 			output_path += ".mp3"
+		elif out_ext in (".mp4", ".mkv") and not allow_video_out:
+			output_path = os.path.splitext(output_path)[0] + ".mp3"
 
 		self.btn_generate_mp3.Disable()
 		self.btn_regenerate.Disable()
@@ -2151,23 +2339,76 @@ class VideoSRTProgressDialog(wx.Dialog):
 
 			# Translators: Status message shown when converting the final raw WAV mix to MP3 format.
 			core.callLater(0, self.update_status, _("Converting final audio to MP3..."))
-			subprocess.run(
-				[
-					ffmpeg_path,
-					"-y",
-					"-i",
-					final_wav_path,
-					"-ac",
-					"2",
-					"-codec:a",
-					"libmp3lame",
-					"-q:a",
-					"2",
-					output_path,
-				],
-				capture_output=True,
-				creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-			)
+			if has_video and mode_selection == 0 and output_path.lower().endswith((".mp4", ".mkv")):
+				proc = subprocess.run(
+					[
+						ffmpeg_path,
+						"-y",
+						"-i",
+						video_path,
+						"-i",
+						final_wav_path,
+						"-map",
+						"0:v:0?",
+						"-map",
+						"1:a:0",
+						"-c:v",
+						"copy",
+						"-c:a",
+						"aac",
+						"-b:a",
+						"192k",
+						output_path,
+					],
+					capture_output=True,
+					creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+				)
+				if proc.returncode != 0 or not os.path.exists(output_path):
+					subprocess.run(
+						[
+							ffmpeg_path,
+							"-y",
+							"-i",
+							video_path,
+							"-i",
+							final_wav_path,
+							"-map",
+							"0:v:0?",
+							"-map",
+							"1:a:0",
+							"-c:v",
+							"libx264",
+							"-preset",
+							"veryfast",
+							"-crf",
+							"23",
+							"-c:a",
+							"aac",
+							"-b:a",
+							"192k",
+							output_path,
+						],
+						capture_output=True,
+						creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+					)
+			else:
+				subprocess.run(
+					[
+						ffmpeg_path,
+						"-y",
+						"-i",
+						final_wav_path,
+						"-ac",
+						"2",
+						"-codec:a",
+						"libmp3lame",
+						"-q:a",
+						"2",
+						output_path,
+					],
+					capture_output=True,
+					creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+				)
 
 			if os.path.exists(output_path):
 				core.callLater(0, self.update_status, self.srt_content)
@@ -2218,4 +2459,10 @@ class VideoSRTProgressDialog(wx.Dialog):
 		# Translators: Message announced when user cancels the process
 		ui.message(_("Process cancelled."))
 		shutil.rmtree(getattr(self, "cache_dir", ""), ignore_errors=True)
+		temp_path = getattr(self, "local_path", None)
+		if temp_path and getattr(self, "is_temp_download", False) and os.path.exists(temp_path):
+			try:
+				os.remove(temp_path)
+			except Exception as e:
+				log.debug(f"Temp video removal failed on dialog close: {e}")
 		self.Destroy()

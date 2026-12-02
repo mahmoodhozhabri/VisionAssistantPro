@@ -123,6 +123,9 @@ class HistoryDialog(wx.Dialog):
 		self.open_btn = wx.Button(self, label=_("Open"))
 		self.open_btn.SetDefault()
 		self.open_btn.Bind(wx.EVT_BUTTON, self._on_open)
+		# Translators: Button to rename the selected history item.
+		self.rename_btn = wx.Button(self, label=_("&Rename"))
+		self.rename_btn.Bind(wx.EVT_BUTTON, self._on_rename)
 		# Translators: Button to delete the selected history item.
 		self.delete_btn = wx.Button(self, label=_("Delete"))
 		self.delete_btn.Bind(wx.EVT_BUTTON, self._on_delete)
@@ -131,7 +134,7 @@ class HistoryDialog(wx.Dialog):
 		self.clear_btn.Bind(wx.EVT_BUTTON, self._on_clear)
 		# Translators: Button to close the History dialog.
 		close_btn = wx.Button(self, wx.ID_CANCEL, label=_("Close"))
-		for btn in (self.open_btn, self.delete_btn, self.clear_btn, close_btn):
+		for btn in (self.open_btn, self.rename_btn, self.delete_btn, self.clear_btn, close_btn):
 			btn_sizer.Add(btn, 0, wx.RIGHT | wx.TOP, 5)
 		main_sizer.Add(btn_sizer, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
 
@@ -152,6 +155,9 @@ class HistoryDialog(wx.Dialog):
 		if event.GetKeyCode() == wx.WXK_DELETE:
 			self._delete_selected(confirm=False)
 			return
+		if event.GetKeyCode() == wx.WXK_F2:
+			self._on_rename(None)
+			return
 		event.Skip()
 
 	def _selected_item(self):
@@ -171,6 +177,7 @@ class HistoryDialog(wx.Dialog):
 			self.list_ctrl.Append(_format_item(item))
 		has_items = bool(all_items)
 		self.open_btn.Enable(has_items)
+		self.rename_btn.Enable(has_items)
 		self.delete_btn.Enable(has_items)
 		self.clear_btn.Enable(has_items)
 		if all_items:
@@ -178,6 +185,36 @@ class HistoryDialog(wx.Dialog):
 		else:
 			# Translators: Message announced when the history list is empty.
 			wx.CallLater(150, ui.message, _("No history yet."))
+
+	def _on_rename(self, event=None):
+		item = self._selected_item()
+		if not item:
+			ui.message(_("Please select an item from the list to rename."))
+			return
+		current_name = item.get("title") or ""
+		dlg_title = _("&Rename").replace("&", "")
+		dlg = wx.TextEntryDialog(self, _("Enter new name:"), dlg_title, value=current_name)
+		try:
+			if dlg.ShowModal() != wx.ID_OK:
+				return
+			new_name = dlg.GetValue().strip()
+			if not new_name:
+				ui.message(_("Name cannot be empty."))
+				return
+			if new_name == current_name:
+				return
+			item["title"] = new_name
+			self.store.save(item)
+			sel_idx = self.list_ctrl.GetSelection()
+			self._refresh()
+			if 0 <= sel_idx < self.list_ctrl.GetCount():
+				self.list_ctrl.SetSelection(sel_idx)
+			ui.message(_("Saved."))
+		finally:
+			dlg.Destroy()
+			self.Raise()
+			if self.list_ctrl.IsEnabled():
+				self.list_ctrl.SetFocus()
 
 	def _on_open(self, event):
 		item = self._selected_item()
@@ -336,6 +373,9 @@ class RecentDocumentsDialog(wx.Dialog):
 		self.open_btn = wx.Button(self, label=_("Open"))
 		self.open_btn.SetDefault()
 		self.open_btn.Bind(wx.EVT_BUTTON, self._on_open)
+		# Translators: Button to rename the selected recent document.
+		self.rename_btn = wx.Button(self, label=_("&Rename"))
+		self.rename_btn.Bind(wx.EVT_BUTTON, self._on_rename)
 		# Translators: Button to delete the selected recent document.
 		self.delete_btn = wx.Button(self, label=_("Delete"))
 		self.delete_btn.Bind(wx.EVT_BUTTON, self._on_delete)
@@ -347,7 +387,7 @@ class RecentDocumentsDialog(wx.Dialog):
 		self.open_file_btn.Bind(wx.EVT_BUTTON, self._on_browse)
 		# Translators: Button to close the recent documents dialog.
 		close_btn = wx.Button(self, wx.ID_CANCEL, label=_("Close"))
-		for btn in (self.open_btn, self.delete_btn, self.clear_btn, self.open_file_btn, close_btn):
+		for btn in (self.open_btn, self.rename_btn, self.delete_btn, self.clear_btn, self.open_file_btn, close_btn):
 			btn_sizer.Add(btn, 0, wx.RIGHT | wx.TOP, 5)
 		main_sizer.Add(btn_sizer, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
 
@@ -368,6 +408,9 @@ class RecentDocumentsDialog(wx.Dialog):
 		if event.GetKeyCode() == wx.WXK_DELETE:
 			self._delete_selected(confirm=False)
 			return
+		if event.GetKeyCode() == wx.WXK_F2:
+			self._on_rename(None)
+			return
 		event.Skip()
 
 	def _selected(self):
@@ -383,6 +426,8 @@ class RecentDocumentsDialog(wx.Dialog):
 		for item in docs:
 			self.list_ctrl.Append(_format_item(item))
 		has_items = bool(docs)
+		self.open_btn.Enable(has_items)
+		self.rename_btn.Enable(has_items)
 		self.delete_btn.Enable(has_items)
 		self.clear_btn.Enable(has_items)
 		if has_items:
@@ -390,6 +435,36 @@ class RecentDocumentsDialog(wx.Dialog):
 		else:
 			# Translators: Message announced when the recent documents list is empty.
 			wx.CallLater(150, ui.message, _("No recent documents."))
+
+	def _on_rename(self, event=None):
+		item = self._selected()
+		if not item:
+			ui.message(_("Please select an item from the list to rename."))
+			return
+		current_name = item.get("title") or ""
+		dlg_title = _("&Rename").replace("&", "")
+		dlg = wx.TextEntryDialog(self, _("Enter new name:"), dlg_title, value=current_name)
+		try:
+			if dlg.ShowModal() != wx.ID_OK:
+				return
+			new_name = dlg.GetValue().strip()
+			if not new_name:
+				ui.message(_("Name cannot be empty."))
+				return
+			if new_name == current_name:
+				return
+			item["title"] = new_name
+			self.store.save(item)
+			sel_idx = self.list_ctrl.GetSelection()
+			self._refresh()
+			if 0 <= sel_idx < self.list_ctrl.GetCount():
+				self.list_ctrl.SetSelection(sel_idx)
+			ui.message(_("Saved."))
+		finally:
+			dlg.Destroy()
+			self.Raise()
+			if self.list_ctrl.IsEnabled():
+				self.list_ctrl.SetFocus()
 
 	def _on_open(self, event):
 		item = self._selected()

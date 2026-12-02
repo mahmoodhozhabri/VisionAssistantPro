@@ -8,6 +8,7 @@ import time
 import wx
 
 import addonHandler
+import api
 import config as nvda_config
 import core
 import gui
@@ -326,6 +327,13 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advLiveModel.Bind(wx.EVT_TEXT, self.onModelFilter)
 		advRSizer.Add(self.advLiveModel, 0, wx.EXPAND | wx.ALL, 2)
 
+		# Translators: Label for the Live Dictation model selection in the Advanced Model Routing section (Gemini only).
+		self.lbl_advLiveDictation = wx.StaticText(self.advRoutingBox, label=_("Live Dictation Model (Gemini only):"))
+		advRSizer.Add(self.lbl_advLiveDictation, 0, wx.ALL, 2)
+		self.advLiveDictationModel = wx.ComboBox(self.advRoutingBox, style=wx.TE_PROCESS_ENTER)
+		self.advLiveDictationModel.Bind(wx.EVT_TEXT, self.onModelFilter)
+		advRSizer.Add(self.advLiveDictationModel, 0, wx.EXPAND | wx.ALL, 2)
+
 		self.advRoutingBox.SetSizer(advRSizer)
 		cHelper.addItem(self.advRoutingBox)
 
@@ -454,6 +462,36 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		genHelper.addItem(self.liveThinking)
 		self._update_live_thinking_visibility()
 
+		# Translators: Checkbox to enable phone camera streaming over Wi-Fi in the Live Assistant settings.
+		self.phoneCameraCheck = genHelper.addItem(wx.CheckBox(generalLiveBox, label=_("Enable Phone Camera (Wi-Fi)")))
+		self.phoneCameraCheck.SetValue(nvda_config.conf["VisionAssistant"].get("phone_camera_enabled", True))
+		self.phoneCameraCheck.Bind(wx.EVT_CHECKBOX, self._on_phone_camera_toggle)
+
+		saved_phone_port = nvda_config.conf["VisionAssistant"].get("phone_camera_port", 8765)
+		self.phoneCameraPortCtrl = genHelper.addLabeledControl(
+			# Translators: Label for the phone camera network port spin control in settings.
+			_("Phone Camera Port:"),
+			wx.SpinCtrl,
+			min=1024,
+			max=65535,
+			value=str(saved_phone_port),
+		)
+		self.phoneCameraPortCtrl.SetValue(saved_phone_port)
+
+		phoneBtnSizer = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: Button to copy the phone camera web page URL to the clipboard.
+		self.copyPhoneLinkBtn = wx.Button(generalLiveBox, label=_("Copy Phone Camera Link"))
+		self.copyPhoneLinkBtn.Bind(wx.EVT_BUTTON, self.onCopyPhoneCameraLink)
+		phoneBtnSizer.Add(self.copyPhoneLinkBtn, 0, wx.RIGHT, 10)
+
+		# Translators: Button in settings to export the self-signed SSL certificate so it can be installed on a phone.
+		self.saveCertBtn = wx.Button(generalLiveBox, label=_("Save Certificate..."))
+		self.saveCertBtn.Bind(wx.EVT_BUTTON, self.onSaveCertificate)
+		phoneBtnSizer.Add(self.saveCertBtn, 0)
+		genHelper.addItem(phoneBtnSizer)
+
+		self._on_phone_camera_toggle(None)
+
 		genGroupSizer.Add(genBoxSizer, 1, wx.EXPAND)
 		self.generalLiveGroupPanel.SetSizer(genGroupSizer)
 
@@ -548,12 +586,66 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				0,
 			),
 		)
+		# Translators: Title for the audio ducking prompt.
+		self.ambientAudioDucking = amHelper.addItem(wx.CheckBox(self.ambientBox, label=_("Audio Ducking")))
+		self.ambientAudioDucking.SetValue(
+			bool(nvda_config.conf["VisionAssistant"].get("ambient_audio_ducking", False))
+		)
 		ambientGroupSizer.Add(ambientSizer, 1, wx.EXPAND)
 		self.ambientGroupPanel.SetSizer(ambientGroupSizer)
+
+		# 4. Live Dictation Group
+		self.liveDictationGroupPanel = wx.Panel(self.livePanel)
+		dictationGroupSizer = wx.BoxSizer(wx.VERTICAL)
+		# Translators: Title of the Live Dictation settings group in the Live Assistant tab.
+		dictationBox = wx.StaticBox(self.liveDictationGroupPanel, label=_("Live Dictation"))
+		dictationBoxSizer = wx.StaticBoxSizer(dictationBox, wx.VERTICAL)
+		dictHelper = gui.guiHelper.BoxSizerHelper(dictationBox, sizer=dictationBoxSizer)
+
+		saved_dict_mode = nvda_config.conf["VisionAssistant"].get("live_dictation_mode", "")
+		if not saved_dict_mode:
+			saved_dict_mode = "ptt" if nvda_config.conf["VisionAssistant"].get("live_dictation_push_to_talk", False) else "toggle"
+
+		# Translators: Label for selecting the working mode for Live Dictation (Toggle or Push to Talk).
+		self.lblDictationMode = wx.StaticText(dictationBox, label=_("Activation Mode:"))
+		dictHelper.addItem(self.lblDictationMode)
+		self.dictationMode = wx.Choice(
+			dictationBox,
+			choices=[name for val, name in vision_config.LIVE_DICTATION_MODE_CHOICES],
+		)
+		dict_mode_idx = 0
+		for i, (val, name) in enumerate(vision_config.LIVE_DICTATION_MODE_CHOICES):
+			if val == saved_dict_mode:
+				dict_mode_idx = i
+				break
+		self.dictationMode.SetSelection(dict_mode_idx)
+		dictHelper.addItem(self.dictationMode)
+
+		saved_dict_key = nvda_config.conf["VisionAssistant"].get("live_dictation_key", "")
+		if not saved_dict_key:
+			saved_dict_key = nvda_config.conf["VisionAssistant"].get("live_dictation_ptt_key", "")
+
+		self.lblDictationKey = wx.StaticText(
+			dictationBox,
+			# Translators: Label for the Live Dictation shortcut key field, instructing the user to press the keys to record it.
+			label=_("Live Dictation Shortcut Key (press the keys to record, for example F12 or Ctrl+F12, or Backspace to clear):"),
+		)
+		dictHelper.addItem(self.lblDictationKey)
+		self.dictationKeyCtrl = wx.TextCtrl(
+			dictationBox,
+			value=ptt_key_display(saved_dict_key),
+		)
+		self.dictationKeyCtrl.Bind(wx.EVT_SET_FOCUS, self._on_ptt_key_focus)
+		self.dictationKeyCtrl.Bind(wx.EVT_KILL_FOCUS, self._on_ptt_key_kill_focus)
+		dictHelper.addItem(self.dictationKeyCtrl)
+
+		dictationGroupSizer.Add(dictationBoxSizer, 1, wx.EXPAND)
+		self.liveDictationGroupPanel.SetSizer(dictationGroupSizer)
 
 		lvHelper.addItem(self.generalLiveGroupPanel)
 		lvHelper.addItem(self.liveGroupPanel)
 		lvHelper.addItem(self.ambientGroupPanel)
+		lvHelper.addItem(self.liveDictationGroupPanel)
 
 		self.livePanel.SetSizer(liveSizer)
 		self.notebook.AddPage(self.livePanel, groupLabel)
@@ -610,6 +702,15 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		curr_ai_code = nvda_config.conf["VisionAssistant"]["ai_response_language"]
 		ai_idx = next((i for i, x in enumerate(vision_config.TARGET_LIST) if x[1] == curr_ai_code), 0)
 		self.aiResponseLang.SetSelection(ai_idx)
+		self.dictationLang = lHelper.addLabeledControl(
+			# Translators: Label for Dictation language selection combo box.
+			_("Dictation:"),
+			wx.Choice,
+			choices=vision_config.SOURCE_NAMES,
+		)
+		curr_dict_code = nvda_config.conf["VisionAssistant"].get("dictation_language", "auto")
+		dict_idx = next((i for i, x in enumerate(vision_config.SOURCE_LIST) if x[1] == curr_dict_code), 0)
+		self.dictationLang.SetSelection(dict_idx)
 		# Translators: Checkbox for Smart Swap feature
 		self.smartSwap = lHelper.addItem(wx.CheckBox(langBox, label=_("Smart Swap")))
 		self.smartSwap.Value = nvda_config.conf["VisionAssistant"]["smart_swap"]
@@ -658,6 +759,16 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			nvda_config.conf["VisionAssistant"].get("describe_images_ocr", True),
 		)
 		dHelper.addItem(self.chk_describe_images)
+
+		self.chk_cache_doc_text = wx.CheckBox(
+			self.docBox,
+			# Translators: Label for checkbox to cache scanned document text for faster subsequent loading
+			label=_("Cache extracted document text for faster reopening"),
+		)
+		self.chk_cache_doc_text.SetValue(
+			nvda_config.conf["VisionAssistant"].get("cache_document_text", True),
+		)
+		dHelper.addItem(self.chk_cache_doc_text)
 
 		self.chk_export_page_numbers = wx.CheckBox(
 			self.docBox,
@@ -865,6 +976,34 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 		aHelper.addItem(logMgmtSizer)
 
+		# Translators: Group box title for clearing stored data and caches in advanced settings
+		clearDataBox = wx.StaticBox(advBox, label=_("Clear Data"))
+		clearDataSizer = wx.StaticBoxSizer(clearDataBox, wx.VERTICAL)
+		clearBtnSizer = wx.WrapSizer(wx.HORIZONTAL)
+
+		# Translators: Button to clear document history
+		self.btnClearDocHistory = wx.Button(clearDataBox, label=_("Clear Document History"))
+		self.btnClearDocHistory.Bind(wx.EVT_BUTTON, self.onClearDocHistory)
+		clearBtnSizer.Add(self.btnClearDocHistory, 0, wx.ALL, 5)
+
+		# Translators: Button to clear chat history
+		self.btnClearChatHistory = wx.Button(clearDataBox, label=_("Clear Chat History"))
+		self.btnClearChatHistory.Bind(wx.EVT_BUTTON, self.onClearChatHistory)
+		clearBtnSizer.Add(self.btnClearChatHistory, 0, wx.ALL, 5)
+
+		# Translators: Button to clear OCR text cache
+		self.btnClearOcrCache = wx.Button(clearDataBox, label=_("Clear OCR Text Cache"))
+		self.btnClearOcrCache.Bind(wx.EVT_BUTTON, self.onClearOcrCache)
+		clearBtnSizer.Add(self.btnClearOcrCache, 0, wx.ALL, 5)
+
+		# Translators: Button to clear OCR scan progress
+		self.btnClearOcrProgress = wx.Button(clearDataBox, label=_("Clear OCR Progress"))
+		self.btnClearOcrProgress.Bind(wx.EVT_BUTTON, self.onClearOcrProgress)
+		clearBtnSizer.Add(self.btnClearOcrProgress, 0, wx.ALL, 5)
+
+		clearDataSizer.Add(clearBtnSizer, 0, wx.EXPAND | wx.ALL, 5)
+		aHelper.addItem(clearDataSizer)
+
 		# Translators: Group box title for the settings backup and restore buttons
 		backupBox = wx.StaticBox(advBox, label=_("Backup and Restore"))
 		backupSizer = wx.StaticBoxSizer(backupBox, wx.HORIZONTAL)
@@ -994,6 +1133,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.lblPttKey.Show(ptt_on)
 		self.pttKeyCtrl.Show(ptt_on)
 		self.ambientGroupPanel.Show(live_supported)
+		self.liveDictationGroupPanel.Show(live_supported)
 
 		if routing_enabled:
 			self.advOcrModel.Show(True)
@@ -1006,10 +1146,14 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.lbl_advVideo.Show(live_supported)
 			self.advLiveModel.Show(live_supported)
 			self.lbl_advLive.Show(live_supported)
+			self.advLiveDictationModel.Show(live_supported)
+			self.lbl_advLiveDictation.Show(live_supported)
 
 		self.voice_sel.Show(tts_supported)
 		self.lbl_voice.Show(tts_supported)
 		self.btn_fetch.Show(True)
+		if hasattr(self, "btn_gemini_keys"):
+			self.btn_gemini_keys.Show(provider == "gemini")
 
 		has_fetched_models = self.model.GetCount() > 0
 		if is_custom:
@@ -1315,6 +1459,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advOperatorModel.Clear()
 		self.advVideoModel.Clear()
 		self.advLiveModel.Clear()
+		self.advLiveDictationModel.Clear()
 
 		for cb in (
 			self.model,
@@ -1324,6 +1469,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.advOperatorModel,
 			self.advVideoModel,
 			self.advLiveModel,
+			self.advLiveDictationModel,
 		):
 			try:
 				cb._all_models_backup = None
@@ -1340,6 +1486,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advOperatorModel.Append(default_main_label, "")
 		self.advVideoModel.Append(default_main_label, "")
 		self.advLiveModel.Append(auto_task_label, "")
+		self.advLiveDictationModel.Append(auto_task_label, "")
 		self.advTtsModel.Append(auto_task_label, "")
 
 		self._current_model_ids = []
@@ -1356,6 +1503,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				self.advOperatorModel,
 				self.advVideoModel,
 				self.advLiveModel,
+				self.advLiveDictationModel,
 			):
 				prev_routing[attr] = self._current_combo_id(attr)
 			self.model.Freeze()
@@ -1392,6 +1540,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			for m_id, m_name in live_models:
 				self.advLiveModel.Append(m_name, m_id)
 
+			live_dict_models = AIHandler.filter_models(p_name, models_info, task="live_dictation")
+			for m_id, m_name in live_dict_models:
+				self.advLiveDictationModel.Append(m_name, m_id)
+
 			self.model.Thaw()
 
 			self._restore_combo(self.model, prev_main)
@@ -1402,6 +1554,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				self.advOperatorModel,
 				self.advVideoModel,
 				self.advLiveModel,
+				self.advLiveDictationModel,
 			):
 				self._restore_combo(attr, prev_routing.get(attr))
 
@@ -1413,6 +1566,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				self.advOperatorModel,
 				self.advVideoModel,
 				self.advLiveModel,
+				self.advLiveDictationModel,
 			):
 				cb._all_models_backup = [(cb.GetString(i), cb.GetClientData(i)) for i in range(cb.GetCount())]
 
@@ -1478,6 +1632,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		for m_id, m_name in live_models:
 			self.advLiveModel.Append(m_name, m_id)
 
+		live_dict_models = AIHandler.filter_models(p_name, all_models, task="live_dictation")
+		for m_id, m_name in live_dict_models:
+			self.advLiveDictationModel.Append(m_name, m_id)
+
 		for m_id, m_name in all_models:
 			if m_id not in self._current_model_ids:
 				self._current_model_ids.append(m_id)
@@ -1490,6 +1648,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.advOperatorModel,
 			self.advVideoModel,
 			self.advLiveModel,
+			self.advLiveDictationModel,
 		):
 			cb._all_models_backup = [(cb.GetString(i), cb.GetClientData(i)) for i in range(cb.GetCount())]
 		self._all_models_backup = list(getattr(self.model, "_all_models_backup", []))
@@ -1520,6 +1679,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		if self._live_supported_for(p_name):
 			routing_map.append((self.advVideoModel, f"{p_name}_video_model"))
 			routing_map.append((self.advLiveModel, f"{p_name}_live_model"))
+			routing_map.append((self.advLiveDictationModel, f"{p_name}_live_dictation_model"))
 		for attr, conf_key in routing_map:
 			saved_id = nvda_config.conf["VisionAssistant"].get(conf_key, "")
 			for i in range(attr.GetCount()):
@@ -1635,6 +1795,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		t.start()
 
 	def _on_ptt_key_focus(self, event):
+		self._active_ptt_target_ctrl = event.GetEventObject()
 		try:
 			if inputCore.manager._captureFunc is not None:
 				event.Skip()
@@ -1713,10 +1874,11 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 	def _set_ptt_key_value(self, combo):
 		try:
+			target = getattr(self, "_active_ptt_target_ctrl", None) or self.pttKeyCtrl
 			display = ptt_key_display(combo)
-			if self.pttKeyCtrl.GetValue() == display:
+			if target.GetValue() == display:
 				return
-			self.pttKeyCtrl.SetValue(display)
+			target.SetValue(display)
 			if display:
 				ui.message(display)
 		except Exception:
@@ -1729,23 +1891,34 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.livePanel.Layout()
 
 	def isValid(self):
-		if not self.pttCheck.Value or normalize_ptt_key(self.pttKeyCtrl.Value):
-			return True
 		p_idx = self.provider_sel.GetSelection()
 		p_name = PROVIDERS[p_idx] if p_idx != wx.NOT_FOUND else "gemini"
-		if not self._live_supported_for(p_name):
-			return True
-		gui.messageBox(
-			_(
-				# Translators: Warning shown when Push to Talk is enabled but no key has been assigned in settings.
-				"You have not assigned a Push to Talk key. Please press a key in the Push to Talk Key field, or disable Push to Talk.",
-			),
-			# Translators: Title of the warning dialog about the missing push-to-talk key.
-			_("Push to Talk Key"),
-			wx.OK | wx.ICON_WARNING,
-			parent=self,
-		)
-		return False
+		if self._live_supported_for(p_name):
+			if self.pttCheck.Value and not normalize_ptt_key(self.pttKeyCtrl.Value):
+				gui.messageBox(
+					_(
+						# Translators: Warning shown when Push to Talk is enabled but no key has been assigned in settings.
+						"You have not assigned a Push to Talk key. Please press a key in the Push to Talk Key field, or disable Push to Talk.",
+					),
+					# Translators: Title of the warning dialog about the missing push-to-talk key.
+					_("Push to Talk Key"),
+					wx.OK | wx.ICON_WARNING,
+					parent=self,
+				)
+				return False
+			if self.dictationKeyCtrl.Value.strip() and not normalize_ptt_key(self.dictationKeyCtrl.Value):
+				gui.messageBox(
+					_(
+						# Translators: Warning shown when an invalid shortcut key is assigned for Live Dictation.
+						"The assigned Live Dictation shortcut key is invalid. Please press a valid key, or press Backspace to clear it.",
+					),
+					# Translators: Title of the warning dialog about the shortcut key.
+					_("Shortcut Key"),
+					wx.OK | wx.ICON_WARNING,
+					parent=self,
+				)
+				return False
+		return True
 
 	def onDiscard(self):
 		self._stop_ptt_capture()
@@ -1796,6 +1969,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			if self._live_supported_for(p_name):
 				routing_save.append((self.advVideoModel, f"{p_name}_video_model"))
 				routing_save.append((self.advLiveModel, f"{p_name}_live_model"))
+				routing_save.append((self.advLiveDictationModel, f"{p_name}_live_dictation_model"))
 			for attr, conf_key in routing_save:
 				idx = attr.GetSelection()
 				if idx != wx.NOT_FOUND:
@@ -1862,6 +2036,9 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			nvda_config.conf["VisionAssistant"]["ai_response_language"] = vision_config.TARGET_LIST[
 				self.aiResponseLang.GetSelection()
 			][1]
+			nvda_config.conf["VisionAssistant"]["dictation_language"] = vision_config.SOURCE_LIST[
+				self.dictationLang.GetSelection()
+			][1]
 			nvda_config.conf["VisionAssistant"]["smart_swap"] = self.smartSwap.Value
 			nvda_config.conf["VisionAssistant"]["check_update_startup"] = self.checkUpdateStartup.Value
 			nvda_config.conf["VisionAssistant"]["clean_markdown_chat"] = self.cleanMarkdown.Value
@@ -1870,6 +2047,17 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			nvda_config.conf["VisionAssistant"]["live_direct_output"] = self.liveDirectOutput.Value
 			nvda_config.conf["VisionAssistant"]["live_push_to_talk"] = self.pttCheck.Value
 			nvda_config.conf["VisionAssistant"]["live_ptt_key"] = normalize_ptt_key(self.pttKeyCtrl.Value)
+			dict_mode_idx = self.dictationMode.GetSelection()
+			dict_mode = (
+				vision_config.LIVE_DICTATION_MODE_CHOICES[dict_mode_idx][0]
+				if dict_mode_idx != wx.NOT_FOUND
+				else "toggle"
+			)
+			dict_key = normalize_ptt_key(self.dictationKeyCtrl.Value)
+			nvda_config.conf["VisionAssistant"]["live_dictation_mode"] = dict_mode
+			nvda_config.conf["VisionAssistant"]["live_dictation_key"] = dict_key
+			nvda_config.conf["VisionAssistant"]["live_dictation_push_to_talk"] = (dict_mode == "ptt")
+			nvda_config.conf["VisionAssistant"]["live_dictation_ptt_key"] = dict_key
 			live_thinking_idx = self.liveThinking.GetSelection()
 			if live_thinking_idx != wx.NOT_FOUND:
 				nvda_config.conf["VisionAssistant"]["live_thinking_level"] = (
@@ -1896,11 +2084,21 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			amb_interval = max(1, min(10, amb_interval))
 			nvda_config.conf["VisionAssistant"]["live_frame_interval"] = amb_interval
 			nvda_config.conf["VisionAssistant"]["ambient_frame_interval"] = amb_interval
+			nvda_config.conf["VisionAssistant"]["phone_camera_enabled"] = bool(self.phoneCameraCheck.Value)
+			try:
+				phone_port = int(self.phoneCameraPortCtrl.GetValue())
+				phone_port = max(1024, min(65535, phone_port))
+			except Exception:
+				phone_port = 8765
+			nvda_config.conf["VisionAssistant"]["phone_camera_port"] = phone_port
 			amb_style_idx = self.ambientStyle.GetSelection()
 			if amb_style_idx != wx.NOT_FOUND:
 				nvda_config.conf["VisionAssistant"]["ambient_reporting_style"] = (
 					vision_config.AMBIENT_STYLE_LIST[amb_style_idx][0]
 				)
+			nvda_config.conf["VisionAssistant"]["ambient_audio_ducking"] = (
+				bool(self.ambientAudioDucking.GetValue())
+			)
 			nvda_config.conf["VisionAssistant"]["captcha_mode"] = (
 				"navigator" if self.captchaMode.GetSelection() == 0 else "fullscreen"
 			)
@@ -1912,6 +2110,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			][1]
 			nvda_config.conf["VisionAssistant"]["ocr_batch_size"] = self.batch_size.GetValue()
 			nvda_config.conf["VisionAssistant"]["describe_images_ocr"] = self.chk_describe_images.Value
+			nvda_config.conf["VisionAssistant"]["cache_document_text"] = self.chk_cache_doc_text.Value
 			nvda_config.conf["VisionAssistant"]["document_export_page_numbers"] = (
 				self.chk_export_page_numbers.Value
 			)
@@ -1940,6 +2139,8 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				inst = plugin_state.plugin_instance
 				if inst is not None:
 					inst._refresh_custom_prompt_scripts()
+					if hasattr(inst, "_refresh_live_dictation_gesture"):
+						inst._refresh_live_dictation_gesture()
 			except Exception as e:
 				log.warning(f"Failed to refresh custom prompt shortcuts: {e}")
 
@@ -1983,6 +2184,156 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			ui.message(_("Log file cleared."))
 		except Exception as e:
 			log.error(f"onClearLogFile failed: {e}", exc_info=True)
+
+	def onClearDocHistory(self, event):
+		gui.mainFrame.prePopup()
+		try:
+			# Translators: Confirmation prompt before clearing all document history entries.
+			confirm_msg = _("Clear all document history? This cannot be undone.")
+			# Translators: Title of the confirmation dialog for clearing document history.
+			dlg_title = _("Clear Document History")
+			if (
+				gui.messageBox(
+					confirm_msg,
+					dlg_title,
+					wx.YES_NO | wx.ICON_WARNING,
+				)
+				!= wx.YES
+			):
+				return
+		finally:
+			gui.mainFrame.postPopup()
+		try:
+			from ..utils.storage import HistoryStore
+
+			HistoryStore(vision_config.HISTORY_FILE).clear("document")
+			# Translators: Message announced when document history is cleared.
+			ui.message(_("Document history cleared."))
+		except Exception as e:
+			log.error(f"onClearDocHistory failed: {e}", exc_info=True)
+			gui.mainFrame.prePopup()
+			try:
+				gui.messageBox(
+					# Translators: Error message when clearing document history fails.
+					_("Failed to clear document history: {error}").format(error=e),
+					_("Error"),
+					wx.OK | wx.ICON_ERROR,
+				)
+			finally:
+				gui.mainFrame.postPopup()
+
+	def onClearChatHistory(self, event):
+		gui.mainFrame.prePopup()
+		try:
+			# Translators: Confirmation prompt before clearing all chat history entries.
+			confirm_msg = _("Clear all chat history? This cannot be undone.")
+			# Translators: Title of the confirmation dialog for clearing chat history.
+			dlg_title = _("Clear Chat History")
+			if (
+				gui.messageBox(
+					confirm_msg,
+					dlg_title,
+					wx.YES_NO | wx.ICON_WARNING,
+				)
+				!= wx.YES
+			):
+				return
+		finally:
+			gui.mainFrame.postPopup()
+		try:
+			from ..utils.storage import HistoryStore
+
+			HistoryStore(vision_config.HISTORY_FILE).clear("chat")
+			# Translators: Message announced when chat history is cleared.
+			ui.message(_("Chat history cleared."))
+		except Exception as e:
+			log.error(f"onClearChatHistory failed: {e}", exc_info=True)
+			gui.mainFrame.prePopup()
+			try:
+				gui.messageBox(
+					# Translators: Error message when clearing chat history fails.
+					_("Failed to clear chat history: {error}").format(error=e),
+					_("Error"),
+					wx.OK | wx.ICON_ERROR,
+				)
+			finally:
+				gui.mainFrame.postPopup()
+
+	def onClearOcrCache(self, event):
+		gui.mainFrame.prePopup()
+		try:
+			confirm_msg = _(
+				# Translators: Confirmation prompt before clearing OCR text cache.
+				"Clear the OCR text cache? Previously scanned documents will be re-scanned when opened."
+			)
+			# Translators: Title of the confirmation dialog for clearing OCR text cache.
+			dlg_title = _("Clear OCR Text Cache")
+			if (
+				gui.messageBox(
+					confirm_msg,
+					dlg_title,
+					wx.YES_NO | wx.ICON_WARNING,
+				)
+				!= wx.YES
+			):
+				return
+		finally:
+			gui.mainFrame.postPopup()
+		try:
+			from ..utils.storage import OCRTextCache
+
+			OCRTextCache(vision_config.OCR_TEXT_CACHE_FILE).clear()
+			# Translators: Message announced when OCR text cache is cleared.
+			ui.message(_("OCR text cache cleared."))
+		except Exception as e:
+			log.error(f"onClearOcrCache failed: {e}", exc_info=True)
+			gui.mainFrame.prePopup()
+			try:
+				gui.messageBox(
+					# Translators: Error message when clearing OCR text cache fails.
+					_("Failed to clear OCR text cache: {error}").format(error=e),
+					_("Error"),
+					wx.OK | wx.ICON_ERROR,
+				)
+			finally:
+				gui.mainFrame.postPopup()
+
+	def onClearOcrProgress(self, event):
+		gui.mainFrame.prePopup()
+		try:
+			# Translators: Confirmation prompt before clearing saved OCR progress.
+			confirm_msg = _("Clear saved OCR progress for interrupted document scans?")
+			# Translators: Title of the confirmation dialog for clearing OCR progress.
+			dlg_title = _("Clear OCR Progress")
+			if (
+				gui.messageBox(
+					confirm_msg,
+					dlg_title,
+					wx.YES_NO | wx.ICON_WARNING,
+				)
+				!= wx.YES
+			):
+				return
+		finally:
+			gui.mainFrame.postPopup()
+		try:
+			from ..utils.storage import JsonStore
+
+			JsonStore(vision_config.OCR_PROGRESS_FILE).clear()
+			# Translators: Message announced when OCR progress is cleared.
+			ui.message(_("OCR progress cleared."))
+		except Exception as e:
+			log.error(f"onClearOcrProgress failed: {e}", exc_info=True)
+			gui.mainFrame.prePopup()
+			try:
+				gui.messageBox(
+					# Translators: Error message when clearing OCR progress fails.
+					_("Failed to clear OCR progress: {error}").format(error=e),
+					_("Error"),
+					wx.OK | wx.ICON_ERROR,
+				)
+			finally:
+				gui.mainFrame.postPopup()
 
 	def onFileLoggingToggle(self, event):
 		self.updateLoggingControlsState()
@@ -2237,6 +2588,21 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.liveDirectOutput.SetValue(conf.get("live_direct_output", False))
 		self.pttCheck.SetValue(conf.get("live_push_to_talk", False))
 		self.pttKeyCtrl.SetValue(ptt_key_display(conf.get("live_ptt_key", "")))
+		dict_mode = conf.get("live_dictation_mode", "")
+		if not dict_mode:
+			dict_mode = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+		self.dictationMode.SetSelection(
+			next(
+				(
+					i
+					for i, x in enumerate(vision_config.LIVE_DICTATION_MODE_CHOICES)
+					if x[0] == dict_mode
+				),
+				0,
+			),
+		)
+		dict_key = conf.get("live_dictation_key", "") or conf.get("live_dictation_ptt_key", "")
+		self.dictationKeyCtrl.SetValue(ptt_key_display(dict_key))
 		self.liveThinking.SetSelection(
 			next(
 				(
@@ -2276,6 +2642,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.liveInterval.SetValue(
 				int(conf.get("live_frame_interval", conf.get("ambient_frame_interval", 3))),
 			)
+		if hasattr(self, "phoneCameraCheck"):
+			self.phoneCameraCheck.SetValue(conf.get("phone_camera_enabled", True))
+			self.phoneCameraPortCtrl.SetValue(conf.get("phone_camera_port", 8765))
+			self._on_phone_camera_toggle(None)
 		self.ambientStyle.SetSelection(
 			next(
 				(
@@ -2285,6 +2655,9 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				),
 				0,
 			),
+		)
+		self.ambientAudioDucking.SetValue(
+			bool(conf.get("ambient_audio_ducking", False))
 		)
 
 		temp_str = str(conf.get("ai_temperature", 0.7))
@@ -2300,6 +2673,9 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		ai_code = conf.get("ai_response_language", "en")
 		ai_idx = next((i for i, x in enumerate(vision_config.TARGET_LIST) if x[1] == ai_code), 0)
 		self.aiResponseLang.SetSelection(ai_idx)
+		dict_code = conf.get("dictation_language", "auto")
+		dict_idx = next((i for i, x in enumerate(vision_config.SOURCE_LIST) if x[1] == dict_code), 0)
+		self.dictationLang.SetSelection(dict_idx)
 		self.smartSwap.SetValue(conf.get("smart_swap", True))
 
 		ocr_code = conf.get("ocr_engine", "chrome")
@@ -2307,6 +2683,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.ocr_sel.SetSelection(ocr_idx)
 		self.batch_size.SetValue(conf.get("ocr_batch_size", 20))
 		self.chk_describe_images.SetValue(conf.get("describe_images_ocr", True))
+		self.chk_cache_doc_text.SetValue(conf.get("cache_document_text", True))
 		self.chk_export_page_numbers.SetValue(conf.get("document_export_page_numbers", True))
 		self.chk_save_doc_history.SetValue(conf.get("save_document_history", True))
 
@@ -2402,5 +2779,51 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		filtered = apply_model_filter(cb, cb.GetValue())
 
 		if filtered:
-			# Translators: Notification showing the number of items found after filtering the model list.
-			ui.message(_("{count} items found").format(count=len(filtered)))
+			ui.message(
+				# Translators: Notification showing the number of items found after filtering the model list.
+				ngettext("{count} item found", "{count} items found", len(filtered)).format(count=len(filtered))
+			)
+
+	def _on_phone_camera_toggle(self, event):
+		enabled = bool(getattr(self, "phoneCameraCheck", None) and self.phoneCameraCheck.Value)
+		if hasattr(self, "phoneCameraPortCtrl"):
+			self.phoneCameraPortCtrl.Enable(enabled)
+		if hasattr(self, "copyPhoneLinkBtn"):
+			self.copyPhoneLinkBtn.Enable(enabled)
+		if hasattr(self, "saveCertBtn"):
+			self.saveCertBtn.Enable(enabled)
+
+	def onCopyPhoneCameraLink(self, event):
+		from ..features.phone_camera import get_phone_camera_url
+		try:
+			port = int(self.phoneCameraPortCtrl.GetValue())
+		except Exception:
+			port = 8765
+		url = get_phone_camera_url(port)
+		if api.copyToClip(url):
+			# Translators: Notification spoken when the phone camera link has been copied to the clipboard.
+			ui.message(_("Phone camera link copied to clipboard: {url}").format(url=url))
+		else:
+			# Translators: Error notification when copying link to clipboard fails.
+			ui.message(_("Failed to copy link to clipboard."))
+
+	def onSaveCertificate(self, event):
+		from ..features.phone_camera import export_certificate
+		with wx.FileDialog(
+			self,
+			# Translators: Title of the file dialog for saving the phone camera SSL certificate.
+			message=_("Save Phone Camera Certificate"),
+			defaultFile="phone_camera_cert.pem",
+			wildcard="Certificate files (*.pem;*.crt)|*.pem;*.crt|All files (*.*)|*.*",
+			style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT,
+		) as dlg:
+			if dlg.ShowModal() == wx.ID_OK:
+				path = dlg.GetPath()
+				try:
+					export_certificate(path)
+					# Translators: Notification spoken when the phone camera certificate is saved successfully.
+					ui.message(_("Certificate saved successfully."))
+				except Exception as e:
+					log.error(f"Failed to save certificate: {e}")
+					# Translators: Error notification when saving certificate fails.
+					ui.message(_("Failed to save certificate."))

@@ -2,9 +2,9 @@
 import array
 import base64
 import collections
-import ctypes
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -30,6 +30,79 @@ from ..utils.media_capture import (
 log = logging.getLogger(__name__)
 
 _ = vision_config._ if hasattr(vision_config, "_") else (lambda x: x)
+
+
+class WasapiAudioDucker:
+	def __init__(self, duck_factor=0.2):
+		self.duck_factor = duck_factor
+		self._saved = []
+		self._lock = threading.Lock()
+		self._is_ducked = False
+		self._nvda_ducker = None
+		try:
+			import audioDucking
+			if hasattr(audioDucking, "AudioDucker"):
+				self._nvda_ducker = audioDucking.AudioDucker()
+		except Exception:
+			pass
+
+	def enable(self):
+		with self._lock:
+			if self._is_ducked:
+				return
+			try:
+				import comtypes
+				comtypes.CoInitialize()
+			except Exception:
+				pass
+			saved = []
+			try:
+				from pycaw.utils import AudioUtilities
+				sessions = AudioUtilities.GetAllSessions()
+				my_pid = os.getpid()
+				for s in sessions:
+					try:
+						p = s.Process
+						if p and p.pid == my_pid:
+							continue
+						vol = s.SimpleAudioVolume
+						if vol:
+							curr = vol.GetMasterVolume()
+							saved.append((vol, curr))
+							vol.SetMasterVolume(max(0.0, min(1.0, curr * self.duck_factor)), None)
+					except Exception as e:
+						log.debug(f"WASAPI session duck error: {e}")
+			except Exception as e:
+				log.debug(f"WASAPI session enumeration error: {e}")
+			self._saved = saved
+			if self._nvda_ducker:
+				try:
+					self._nvda_ducker.enable()
+				except Exception:
+					pass
+			self._is_ducked = True
+
+	def disable(self):
+		with self._lock:
+			if not self._is_ducked:
+				return
+			try:
+				import comtypes
+				comtypes.CoInitialize()
+			except Exception:
+				pass
+			for vol, orig in self._saved:
+				try:
+					vol.SetMasterVolume(orig, None)
+				except Exception:
+					pass
+			self._saved = []
+			if self._nvda_ducker:
+				try:
+					self._nvda_ducker.disable()
+				except Exception:
+					pass
+			self._is_ducked = False
 
 
 class LiveSession:
@@ -64,6 +137,12 @@ class LiveSession:
 		on_tool_call=None,
 		on_tool_cancel=None,
 		output_device=None,
+		voice="",
+		on_turn_complete=None,
+		on_audio_chunk=None,
+		target_lang="",
+		thinking_level="",
+		audio_ducking=False,
 	):
 		self.on_text = on_text
 		self.on_status = on_status
@@ -87,6 +166,22 @@ class LiveSession:
 		self.on_tool_call = on_tool_call
 		self.on_tool_cancel = on_tool_cancel
 		self.output_device = output_device
+		self.voice = voice or ""
+		self.thinking_level = thinking_level or ""
+		self.on_turn_complete = on_turn_complete
+		self.on_audio_chunk = on_audio_chunk
+		self.target_lang = target_lang
+		self.audio_ducking = bool(audio_ducking)
+		self._ducker = None
+		self._is_ducked = False
+		if self.audio_ducking:
+			try:
+				self._ducker = WasapiAudioDucker()
+			except Exception as e:
+				log.debug(f"Live WasapiAudioDucker initialization failed: {e}")
+				self._ducker = None
+		self._is_paused = False
+		self._pause_start = None
 		self._tool_lock = threading.RLock()
 		self._pending_tool_calls = {}
 		self._seen_tool_ids = set()
@@ -110,6 +205,7 @@ class LiveSession:
 		self._recv_thread = None
 		self._stream_speaker = None
 		self._interrupted = False
+		self._last_user_speech = ""
 		self._player_lock = threading.Lock()
 		self._ptt_enabled = False
 		self._ptt_vks = None
@@ -177,11 +273,14 @@ class LiveSession:
 				self.player = None
 
 	def _stop_player(self):
+		self._do_disable_ducking()
 		with self._player_lock:
 			self._interrupted = True
 			self._speaking_until = 0
 			self._audio_generation += 1
 			self._audio_pending = 0
+			self._is_paused = False
+			self._pause_start = None
 			if self.player:
 				try:
 					self.player.stop()
@@ -190,9 +289,80 @@ class LiveSession:
 					log.debug(f"Wave player stop failed: {e}")
 				self.player = None
 
+	def _enable_ducking(self):
+		ducker = getattr(self, "_ducker", None)
+		if not getattr(self, "audio_ducking", False) or not ducker or getattr(self, "_is_ducked", False):
+			return
+		try:
+			ducker.enable()
+			self._is_ducked = True
+		except Exception as e:
+			log.debug(f"Audio ducking enable failed: {e}")
+
+	def _disable_ducking(self, delay=0.4):
+		ducker = getattr(self, "_ducker", None)
+		if not ducker or not getattr(self, "_is_ducked", False):
+			return
+		if delay <= 0:
+			self._do_disable_ducking()
+			return
+		gen = getattr(self, "_audio_generation", 0)
+
+		def _delayed():
+			lock = getattr(self, "_player_lock", None)
+			if lock:
+				with lock:
+					if getattr(self, "_audio_pending", 0) == 0 and gen == getattr(self, "_audio_generation", 0):
+						self._do_disable_ducking()
+			else:
+				self._do_disable_ducking()
+
+		t = threading.Timer(delay, _delayed)
+		t.daemon = True
+		t.start()
+
+	def _do_disable_ducking(self):
+		ducker = getattr(self, "_ducker", None)
+		if not ducker or not getattr(self, "_is_ducked", False):
+			return
+		try:
+			ducker.disable()
+		except Exception as e:
+			log.debug(f"Audio ducking disable failed: {e}")
+		finally:
+			self._is_ducked = False
+
+	def __del__(self):
+		try:
+			self._do_disable_ducking()
+		except Exception:
+			pass
+
 	def flush_playback(self):
 		self._stop_player()
-		self._interrupted = False
+		self._interrupted = True
+		self._is_paused = False
+		self._pause_start = None
+
+	def pause(self, paused=True):
+		with self._player_lock:
+			self._is_paused = bool(paused)
+			if self.player:
+				try:
+					self.player.pause(paused)
+				except Exception as e:
+					log.debug(f"Live player pause({paused}) failed: {e}")
+			if paused:
+				self._pause_start = time.time()
+			else:
+				pause_start = getattr(self, "_pause_start", None)
+				if isinstance(pause_start, (int, float)):
+					pause_dur = time.time() - pause_start
+					self._speaking_until = getattr(self, "_speaking_until", 0) + pause_dur
+					self._pause_start = None
+
+	def is_paused(self):
+		return getattr(self, "_is_paused", False)
 
 	def is_speaking(self):
 		return time.time() < getattr(self, "_speaking_until", 0)
@@ -206,12 +376,14 @@ class LiveSession:
 
 	def _audio_playing(self):
 		if not self._player_on_done:
-			return time.time() < getattr(self, "_speaking_until", 0)
+			return time.time() < getattr(self, "_speaking_until", 0) + self.PLAYBACK_GRACE
 		if self._audio_pending <= 0:
 			return False
 		return time.time() < getattr(self, "_speaking_until", 0) + self.PLAYBACK_GRACE
 
 	def _feed_player(self, player, data):
+		if getattr(self, "audio_ducking", False):
+			self._enable_ducking()
 		with self._player_lock:
 			if getattr(self, "_stopped", False) or self._interrupted:
 				return
@@ -234,6 +406,8 @@ class LiveSession:
 				return
 			if self._audio_pending > 0:
 				self._audio_pending -= 1
+			if self._audio_pending == 0 and getattr(self, "audio_ducking", False):
+				self._disable_ducking()
 
 	def _mark_reply_pending(self):
 		self._model_replying = True
@@ -266,7 +440,9 @@ class LiveSession:
 		from ..prompt_utils import get_prompt_text, apply_prompt_template
 		from ..vision_config import get_lang_name
 
-		keys = AIHandler.get_keys(nvda_config.conf["VisionAssistant"]["active_provider"])
+		keys = AIHandler.get_keys("gemini") or AIHandler.get_keys(
+			nvda_config.conf["VisionAssistant"].get("active_provider", "gemini")
+		)
 		if not keys:
 			# Translators: Error message when TTS is not supported by the provider
 			self.on_status("ERROR:" + _("No API Keys configured."))
@@ -274,23 +450,27 @@ class LiveSession:
 		model = self.model_override.strip() or self._resolve_model()
 		send_voice = self.voice_enabled and "translate" not in model.lower()
 		voice = ""
-		thinking_level = ""
+		thinking_level = getattr(self, "thinking_level", "")
 		plugin = plugin_state.plugin_instance
-		if plugin and getattr(plugin, "live_dlg", None) and plugin.live_dlg:
-			try:
-				dlg = plugin.live_dlg
-				if hasattr(dlg, "voice_sel") and dlg.voice_sel:
-					sel = dlg.voice_sel.GetSelection()
-					if sel != wx.NOT_FOUND:
-						voice = vision_config.GEMINI_VOICES[sel][0]
-				if hasattr(dlg, "thinking_sel") and dlg.thinking_sel:
-					t_sel = dlg.thinking_sel.GetSelection()
-					if t_sel != wx.NOT_FOUND:
-						thinking_level = dlg.thinking_choices[t_sel][1]
-			except Exception:
-				pass
+		if plugin:
+			dlg = getattr(plugin, "live_doc_dlg", None) or getattr(plugin, "live_dlg", None)
+			if dlg:
+				try:
+					if hasattr(dlg, "voice_sel") and dlg.voice_sel:
+						sel = dlg.voice_sel.GetSelection()
+						if sel != wx.NOT_FOUND:
+							voice = vision_config.GEMINI_VOICES[sel][0]
+					if hasattr(dlg, "thinking_sel") and dlg.thinking_sel:
+						t_sel = dlg.thinking_sel.GetSelection()
+						if t_sel != wx.NOT_FOUND:
+							thinking_level = dlg.thinking_choices[t_sel][1]
+				except Exception:
+					pass
 		if send_voice and not voice:
-			voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck").strip() or "Puck"
+			if getattr(self, "voice", ""):
+				voice = self.voice
+			else:
+				voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck").strip() or "Puck"
 		if not thinking_level:
 			thinking_level = (
 				nvda_config.conf["VisionAssistant"].get("live_thinking_level", "medium").strip() or "medium"
@@ -431,6 +611,7 @@ class LiveSession:
 				get_prompt_text(self.prompt_key),
 				[
 					("response_lang", lang),
+					("target_lang", getattr(self, "target_lang", "") or lang),
 					("reporting_style", self.reporting_style),
 					("context", self.context),
 				],
@@ -449,7 +630,10 @@ class LiveSession:
 				generation_config["speechConfig"] = {
 					"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}
 				}
-			realtime_config = {"automaticActivityDetection": {"disabled": False}}
+			if self.audio_source in ("none", "silence"):
+				realtime_config = {"automaticActivityDetection": {"disabled": True}}
+			else:
+				realtime_config = {"automaticActivityDetection": {"disabled": False}}
 			setup = {
 				"setup": {
 					"model": f"models/{model}",
@@ -490,7 +674,9 @@ class LiveSession:
 		self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
 		self._recv_thread.start()
 		self._start_audio_sender()
-		if self.push_to_talk is None:
+		if self.audio_source == "none":
+			self.set_push_to_talk(False)
+		elif self.push_to_talk is None:
 			self.set_push_to_talk(bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False)))
 		else:
 			self.set_push_to_talk(bool(self.push_to_talk))
@@ -555,6 +741,9 @@ class LiveSession:
 	def user_speaking(self):
 		return self._ptt_enabled and not self._ptt_gate_open()
 
+	def is_user_actively_speaking(self):
+		return bool(self._ptt_enabled and self._ptt_gate_open())
+
 	def set_push_to_talk(self, enabled):
 		self._ptt_enabled = bool(enabled)
 		self._ptt_was_held = False
@@ -596,20 +785,9 @@ class LiveSession:
 	def _is_ptt_held(self):
 		if not self._ptt_enabled:
 			return True
-		vks = self._ptt_vks
-		if not vks:
-			return True
-		main_vk, mods, needs_nvda = vks
-		get = ctypes.windll.user32.GetAsyncKeyState
-		for vk in mods:
-			if not (get(vk) & 0x8000):
-				return False
-		if needs_nvda:
-			if not ((get(0x2D) & 0x8000) or (get(0x14) & 0x8000)):
-				return False
-		if main_vk is None:
-			return True
-		return bool(get(main_vk) & 0x8000)
+		from ..prompt_utils import is_hotkey_held
+
+		return is_hotkey_held(self._ptt_vks)
 
 	def _ptt_gate_open(self):
 		return not self._ptt_enabled or not self._ptt_vks or self._ptt_was_held
@@ -905,12 +1083,13 @@ class LiveSession:
 				server_content.get("inputTranscription") or server_content.get("input_transcription") or {}
 			)
 			if in_tx.get("text"):
+				self._last_user_speech = in_tx["text"].strip()
 				# Translators: Prefix for the user's transcribed speech line in the Live Assistant history.
 				self._stream("user", _("You: "), in_tx["text"])
 				self._notify_user_speech()
 
 		out_tx = server_content.get("outputTranscription") or server_content.get("output_transcription")
-		if out_tx and out_tx.get("text"):
+		if out_tx and out_tx.get("text") and not self._interrupted:
 			raw_tx = out_tx["text"]
 			if self._is_silence_artifact(raw_tx):
 				self._turn_is_silent = True
@@ -930,8 +1109,13 @@ class LiveSession:
 					self._interrupted = False
 				if not self._interrupted:
 					try:
-						p = self._get_player()
 						data = base64.b64decode(inline["data"])
+						if getattr(self, "on_audio_chunk", None):
+							try:
+								self.on_audio_chunk(data)
+							except Exception as e:
+								log.debug(f"Live on_audio_chunk failed: {e}")
+						p = self._get_player()
 						if p:
 							self._feed_player(p, data)
 							duration = len(data) / 2 / 24000.0
@@ -941,7 +1125,7 @@ class LiveSession:
 					except Exception as e:
 						log.error(f"Live playback failed: {e}")
 			text = part.get("text")
-			if text:
+			if text and not self._interrupted:
 				if self._is_silence_artifact(text):
 					self._turn_is_silent = True
 				clean_part = self._sanitize_ai_chunk(text)
@@ -962,6 +1146,11 @@ class LiveSession:
 			self._interrupted = False
 			self._clear_reply()
 			self._end_stream_line()
+			if getattr(self, "on_turn_complete", None):
+				try:
+					self.on_turn_complete()
+				except Exception as e:
+					log.debug(f"Live: on_turn_complete callback failed: {e}")
 
 	@staticmethod
 	def _is_silence_artifact(text):
@@ -983,11 +1172,26 @@ class LiveSession:
 		if re.match(r"^[\(\[\{<]\s*pause\s*[\)\]\}>]$", t, re.IGNORECASE):
 			return True
 		core = re.sub(r"^[\s\(\[\{<\-_.\*…—–~'\"`]+|[\s\)\]\}>\-_.\*…—–~'\"`]+$", "", untagged).lower()
-		return core in {
+		if core in {
 			"silenzio", "silence", "silencio", "silêncio", "stille",
 			"no speech", "nospeech", "no_speech", "no-speech",
 			"no sound", "nosound", "no_sound", "no-sound",
-		}
+		}:
+			return True
+		for phrase in (
+			"no changes detected",
+			"no change detected",
+			"remaining silent",
+			"remain silent",
+			"nothing new to report",
+			"nothing changed",
+			"no new changes",
+			"no changes visible",
+			"no new movement",
+		):
+			if phrase in core:
+				return True
+		return False
 
 	def _sanitize_ai_chunk(self, text):
 		if not text:

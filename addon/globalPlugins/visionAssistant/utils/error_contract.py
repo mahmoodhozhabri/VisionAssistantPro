@@ -2,12 +2,22 @@
 
 AI_ERROR_PREFIX = "ERROR:"
 
-_KEY_EXHAUSTED_KEYWORDS = ("quota", "exhausted", "429")
+_KEY_EXHAUSTED_KEYWORDS = (
+	"quota",
+	"exhausted",
+	"429",
+	"too_many_requests",
+	"rate_limit",
+	"rate-limit",
+	"exceeded a quota",
+	"resource_exhausted",
+)
 
 _DAILY_QUOTA_KEYWORDS = (
 	"daily",
 	"per day",
 	"per_day",
+	"per-day",
 	"perday",
 	"requestsperday",
 	"quota_exceeded_daily",
