@@ -22,6 +22,22 @@ except ImportError:
 
 log = logging.getLogger(__name__)
 
+PAGE_SEPARATOR_PATTERN = re.compile(
+	r"(?:\r?\n)?[ \t]*[*`~_]{0,3}\[{1,4}\s*PAGE[_\s-]*SEP[^\r\n\]]*\]{0,4}[*`~_]{0,3}[ \t]*(?:\r?\n)?",
+	re.IGNORECASE,
+)
+
+
+def split_page_separators(text: str) -> list[str]:
+	if not text:
+		return []
+	parts = PAGE_SEPARATOR_PATTERN.split(text)
+	while parts and not parts[-1].strip():
+		parts.pop()
+	if parts and not parts[0].strip():
+		parts.pop(0)
+	return [PAGE_SEPARATOR_PATTERN.sub("", p).strip() for p in parts]
+
 
 def long_path(path):
 	if os.name != "nt":
@@ -59,6 +75,7 @@ from .. import vision_config
 from .storage import JsonStore
 
 _ocr_progress_store = JsonStore(vision_config.OCR_PROGRESS_FILE)
+_video_progress_store = JsonStore(vision_config.VIDEO_PROGRESS_FILE)
 
 
 class OCRProgressStore:
@@ -73,6 +90,34 @@ class OCRProgressStore:
 	@staticmethod
 	def clear(key):
 		_ocr_progress_store.delete(key)
+
+
+class VideoProgressStore:
+	@staticmethod
+	def save(key, record):
+		_video_progress_store.set(key, record)
+
+	@staticmethod
+	def load(key):
+		return _video_progress_store.get(key)
+
+	@staticmethod
+	def clear(key):
+		_video_progress_store.delete(key)
+
+
+def video_progress_key(source, is_srt_mode=True):
+	raw_id = getattr(source, "path", None) or getattr(source, "url", None) or ""
+	if getattr(source, "path", None):
+		try:
+			raw_id = os.path.abspath(source.path)
+		except Exception:
+			raw_id = str(source.path)
+	if isinstance(is_srt_mode, str):
+		mode_str = is_srt_mode
+	else:
+		mode_str = "srt" if is_srt_mode else "analysis"
+	return f"video|{mode_str}|{raw_id}"
 
 
 def _current_ocr_engine():
@@ -110,13 +155,73 @@ def ocr_cache_key(context, paths):
 	return key
 
 
+_CANONICAL_FAILED_OCR_PREFIXES = (
+	"[scan failed:",
+	"[page not processed",
+	"[ocr failed",
+	"[error:",
+	"[processing timeout",
+	"[text extraction in progress",
+	"[dropped page",
+	"[local extraction failed",
+	"[no text detected]",
+	"[اسکن ناموفق بود:",
+	"[صفحه پردازش نشد",
+	"[ocr ناموفق بود",
+	"[خطا:",
+	"[مهلتِ زمانیِ پردازش به پایان رسید]",
+	"[متنی شناسایی نشد]",
+)
+
+
+def _get_failed_ocr_prefixes():
+	prefixes = list(_CANONICAL_FAILED_OCR_PREFIXES)
+	try:
+		import builtins
+
+		fn = getattr(builtins, "_", None)
+		if callable(fn):
+			patterns = [
+				fn("[Scan failed: {err}]"),
+				fn("[Page not processed. Press Try Again to retry.]"),
+				fn("[OCR failed. Try a different AI model or provider.]"),
+				fn("[Error: {msg}]"),
+				fn("[Processing timeout]"),
+				fn("[Text extraction in progress or empty]"),
+				fn("[No text detected]"),
+				fn(
+					"[Error: Empty response received from AI. Try reducing the batch size in settings or scanning page-by-page.]"
+				),
+				fn(
+					"[Error: Page skipped during batch processing due to model output limits. Try a smaller batch size in settings.]"
+				),
+			]
+			for pat in patterns:
+				if isinstance(pat, str) and pat.startswith("["):
+					prefix = pat.split("{")[0].strip().lower()
+					if prefix and prefix not in prefixes:
+						prefixes.append(prefix)
+	except Exception:
+		pass
+	return tuple(prefixes)
+
+
 def _is_failed_ocr_page(text):
 	if not text:
 		return True
 	stripped = text.strip()
+	if not stripped:
+		return True
 	if stripped in ("<noise>", "}", "[]", "{}"):
 		return True
-	return stripped.startswith("[") or is_ai_error(stripped)
+	if is_ai_error(stripped):
+		return True
+	if stripped.startswith("["):
+		lowered = stripped.lower()
+		for prefix in _get_failed_ocr_prefixes():
+			if lowered.startswith(prefix):
+				return True
+	return False
 
 
 TEXT_EXTENSIONS = (".txt", ".html", ".htm")
@@ -370,6 +475,25 @@ def _read_text_pages(path):
 	return _group_paragraphs(text)
 
 
+def natural_sort_key(path):
+	if not isinstance(path, str):
+		return []
+	dirname, basename = os.path.split(path)
+	dir_parts = [int(c) if c.isdigit() else c.lower() for c in re.split(r"(\d+)", dirname)]
+	base_parts = [int(c) if c.isdigit() else c.lower() for c in re.split(r"(\d+)", basename)]
+	return (dir_parts, base_parts)
+
+
+def sort_paths_naturally(paths):
+	if not paths:
+		return [] if isinstance(paths, list) else paths
+	try:
+		return sorted(paths, key=natural_sort_key)
+	except Exception as e:
+		log.debug(f"sort_paths_naturally error: {e}")
+		return list(paths)
+
+
 def get_focused_explorer_files():
 	paths = []
 	is_desktop = False
@@ -462,7 +586,7 @@ def get_focused_explorer_files():
 	except Exception:
 		pass
 
-	return paths
+	return sort_paths_naturally(paths)
 
 
 def _optimize_pdf_images(doc, max_dimension=1600, quality=75):
@@ -508,7 +632,7 @@ def _optimize_pdf_images(doc, max_dimension=1600, quality=75):
 
 class VirtualDocument:
 	def __init__(self, file_paths):
-		self.file_paths = file_paths
+		self.file_paths = sort_paths_naturally(file_paths) if file_paths else []
 		self.page_map = []
 		self.total_pages = 0
 		self.text_pages = {}
@@ -636,10 +760,17 @@ def strip_thinking_tags(text):
 	return text.strip()
 
 
+def is_rtl_text(text):
+	if not text or not isinstance(text, str):
+		return False
+	return bool(re.search(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]", text))
+
+
 def markdown_to_html(text, full_page=False):
 	if not text:
 		return ""
 
+	rtl = is_rtl_text(text)
 	html_body = ""
 	use_regex_fallback = False
 
@@ -663,8 +794,12 @@ def markdown_to_html(text, full_page=False):
 		lines = html.split("\n")
 		in_table = False
 		new_lines = []
-		table_style = 'border="1" style="border-collapse: collapse; width: 100%; margin-bottom: 10px;"'
-		td_style = 'style="padding: 5px; border: 1px solid #ccc;"'
+		if rtl:
+			table_style = 'dir="rtl" border="1" style="direction: rtl; text-align: right; width: 100%; border-collapse: collapse; margin-bottom: 10px;"'
+			td_style = 'style="padding: 8px; border: 1px solid #ccc; text-align: right; direction: rtl;"'
+		else:
+			table_style = 'border="1" style="border-collapse: collapse; width: 100%; margin-bottom: 10px;"'
+			td_style = 'style="padding: 5px; border: 1px solid #ccc; text-align: left;"'
 
 		for line in lines:
 			stripped = line.strip()
@@ -689,9 +824,68 @@ def markdown_to_html(text, full_page=False):
 			new_lines.append("</table>")
 		html_body = "".join(new_lines)
 
+	if rtl and not use_regex_fallback:
+		def _table_sub(match):
+			attrs = match.group(1) or ""
+			if 'dir=' not in attrs:
+				attrs = f'dir="rtl" {attrs}'.strip()
+			if 'border=' not in attrs:
+				attrs = f'{attrs} border="1"'.strip()
+			if 'style=' in attrs:
+				attrs = re.sub(
+					r'style="([^"]*)"',
+					r'style="direction: rtl; text-align: right; width: 100%; border-collapse: collapse; margin-bottom: 10px; \1"',
+					attrs,
+				)
+			else:
+				attrs = f'{attrs} style="direction: rtl; text-align: right; width: 100%; border-collapse: collapse; margin-bottom: 10px;"'.strip()
+			return f"<table {attrs}>"
+
+		def _cell_sub(tag, match):
+			attrs = match.group(1) or ""
+			cell_style = "border: 1px solid #ccc; padding: 8px; text-align: right; direction: rtl;"
+			if 'style=' in attrs:
+				attrs = re.sub(r'style="([^"]*)"', rf'style="{cell_style} \1"', attrs)
+			else:
+				attrs = f'{attrs} style="{cell_style}"'.strip()
+			return f"<{tag} {attrs}>"
+
+		html_body = re.sub(r"<table(\s*[^>]*)>", _table_sub, html_body, flags=re.IGNORECASE)
+		html_body = re.sub(r"<th(\s*[^>]*)>", lambda m: _cell_sub("th", m), html_body, flags=re.IGNORECASE)
+		html_body = re.sub(r"<td(\s*[^>]*)>", lambda m: _cell_sub("td", m), html_body, flags=re.IGNORECASE)
+
 	if not full_page:
 		return html_body
-	return f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;max-width:800px;margin:0 auto}}h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}table{{border-collapse:collapse;width:100%;margin-bottom:10px}}td,th{{border:1px solid #ccc;padding:8px;text-align:left}}strong,b{{color:#000;font-weight:bold}}li{{margin-bottom:5px}}</style></head><body>{html_body}</body></html>"""
+
+	if rtl:
+		return (
+			f'<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8">'
+			f'<style>'
+			f'body{{font-family:Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl;text-align:right;line-height:1.6;padding:20px;color:#333;max-width:900px;margin:0 auto}}'
+			f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px;direction:rtl;text-align:right}}'
+			f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace;direction:ltr;text-align:left}}'
+			f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;direction:ltr}}'
+			f'table{{border-collapse:collapse;width:100%;margin-bottom:10px;direction:rtl;text-align:right}}'
+			f'td,th{{border:1px solid #ccc;padding:8px;text-align:right;direction:rtl}}'
+			f'strong,b{{color:#000;font-weight:bold}}'
+			f'li{{margin-bottom:5px;direction:rtl;text-align:right}}'
+			f'</style></head>'
+			f'<body dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">{html_body}</body></html>'
+		)
+	return (
+		f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8">'
+		f'<style>'
+		f'body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;max-width:900px;margin:0 auto}}'
+		f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}'
+		f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}'
+		f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}'
+		f'table{{border-collapse:collapse;width:100%;margin-bottom:10px}}'
+		f'td,th{{border:1px solid #ccc;padding:8px;text-align:left}}'
+		f'strong,b{{color:#000;font-weight:bold}}'
+		f'li{{margin-bottom:5px}}'
+		f'</style></head>'
+		f'<body>{html_body}</body></html>'
+	)
 
 
 def convert_json_to_srt_string(json_text, chunk_size=1200, segments=None, global_chars=None):
@@ -763,7 +957,13 @@ def convert_json_to_srt_string(json_text, chunk_size=1200, segments=None, global
 			if isinstance(data, list):
 				descriptions = data
 			elif isinstance(data, dict):
-				descriptions = data.get("descriptions", data.get("descriptions_list", []))
+				descriptions = (
+					data.get("descriptions")
+					or data.get("descriptions_list")
+					or data.get("subtitles")
+					or data.get("captions")
+					or []
+				)
 
 			for desc in descriptions:
 				start_val = desc.get("start")
@@ -924,7 +1124,22 @@ def show_error_dialog(message):
 	wx.CallAfter(run_dialog)
 
 
+def is_wgc_supported():
+	try:
+		from contentRecog.recogUi import _isWgcCaptureSupported
+		return bool(_isWgcCaptureSupported())
+	except Exception:
+		try:
+			from contentRecog._wgcCapture import isSupported
+			return bool(isSupported())
+		except Exception:
+			return False
+
+
 def check_screen_curtain_active(quiet=False):
+	if is_wgc_supported():
+		return False
+
 	try:
 		if bool(ctypes.windll.nvdaHelperLocal.isScreenFullyBlack()):
 			if not quiet:
@@ -979,7 +1194,7 @@ def get_file_path(title, wildcard, mode="open", multiple=False, default_name="",
 			defaultFile=default_name,
 		) as dlg:
 			if dlg.ShowModal() == wx.ID_OK:
-				return dlg.GetPaths() if multiple else dlg.GetPath()
+				return sort_paths_naturally(dlg.GetPaths()) if multiple else dlg.GetPath()
 	finally:
 		gui.mainFrame.postPopup()
 	return None

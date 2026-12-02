@@ -1,6 +1,6 @@
 # Documentazione di Vision Assistant Pro
 
-<!-- DOWNLOAD_COUNT_START --> Total Downloads: 75,451 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,051 <!-- DOWNLOAD_COUNT_END -->
 
 Vision Assistant Pro è un assistente IA multimodale avanzato per NVDA. Utilizza motori di intelligenza artificiale di alto livello per fornire lettura intelligente dello schermo, traduzione, dettatura vocale e analisi dei documenti.
 
@@ -8,13 +8,15 @@ _Questo componente aggiuntivo è stato rilasciato alla comunità in occasione de
 
 ## 1. Configurazione e impostazioni
 
-Vai al **Menu NVDA > Preferenze > Impostazioni > Vision Assistant Pro**. La finestra di dialogo delle impostazioni è organizzata in 9 schede accessibili: **Connessione**, **Assistente in tempo reale**, **Comportamento IA**, **Lingue di traduzione**, **Lettore documenti**, **Video**, **CAPTCHA**, **Prompt** e **Avanzate**.
+Quando installi Vision Assistant Pro per la prima volta senza chiavi API configurate, una finestra di dialogo accessibile di **Benvenuto e Avvio Rapido** ti accoglie automaticamente al primo avvio dopo il riavvio di NVDA. Introduce il livello di comando (`NVDA + Shift + V`) e ti consente di creare una chiave API Gemini gratuita con un solo clic, aprire le Impostazioni o consultare la Guida alle scorciatoie.
+
+Per configurare le impostazioni in qualsiasi momento successivo, vai su **Menu NVDA > Preferenze > Impostazioni > Vision Assistant Pro**. La finestra di dialogo delle impostazioni è organizzata in 9 schede accessibili: **Connessione**, **Assistente in tempo reale**, **Comportamento IA**, **Lingue di traduzione**, **Lettore documenti**, **Video**, **CAPTCHA**, **Prompt** e **Avanzate**.
 
 ### 1.1 Impostazioni di connessione
 
-- **Provider:** selezionare il servizio IA preferito. I provider supportati includono **Google Gemini**, **OpenAI**, **Mistral**, **Groq** e **Personalizzato** (server compatibili OpenAI come Ollama o LM Studio).
-- **Chiave API:** obbligatoria. È possibile inserire più chiavi (separate da virgole o nuove righe) per consentire la rotazione automatica.
-- **Recupera modelli:** dopo aver inserito la chiave API, premere questo pulsante per scaricare dal provider l’elenco aggiornato dei modelli disponibili.
+- **Provider:** selezionare il servizio IA preferito. I fornitori supportati includono **Google Gemini**, **OpenAI**, **Mistral**, **Groq**, **MiniMax** e **Personalizzato** (server compatibili con OpenAI come Ollama, LM Studio, Jan.ai o KoboldCPP).
+- **Chiave API:** Inserisci una o più chiavi API (separate da virgole o interruzioni di riga) per la rotazione automatica.
+- **Recupera modelli:** Premi questo pulsante dopo aver inserito la chiave API per scaricare l'elenco dei modelli più recenti disponibili dal fornitore.
 - **Modello IA:** selezionare il modello principale utilizzato per la chat generale e l’analisi.
 - **Routing avanzato dei modelli (specifico per attività):** Seleziona opzionalmente i modelli dedicati dai menu a discesa per le attività di OCR, STT, TTS, Operatore IA, Video e Assistente in tempo reale. Per Gemini, i modelli sono categorizzati dinamicamente per capacità senza risultare caotici.
 - **Impostazioni fornitore personalizzato:** Configura endpoint locali o personalizzati. Include **Configura IA locale** (configurazione con un clic per Ollama, LM Studio, Jan.ai o KoboldCPP) e **Configurazione avanzata degli endpoint**.
@@ -32,18 +34,23 @@ Vai al **Menu NVDA > Preferenze > Impostazioni > Vision Assistant Pro**. La fine
 - **Assistente in tempo reale: Output diretto (nessuna finestra):** Avvia l'assistente in tempo reale senza la sua finestra di conversazione; aprilo in seguito con il tasto Richiama ultimo risultato (`Spazio`).
 - **Premi per parlare (Push to Talk):** Attiva/disattiva la modalità premi per parlare. Quando è abilitata, il microfono invia l'audio solo mentre tieni premuto il tasto assegnato.
 - **Tasto Premi per parlare:** Premi i tasti per registrare la scorciatoia (ad esempio `F12` o `Ctrl+F12`) — puoi anche assegnare un tasto modificatore singolo come `Ctrl sinistro`. Tieni premuto il tasto per parlare e rilascialo per finire; un breve segnale acustico conferma ogni pressione e rilascio.
+- **Modalità dettatura in tempo reale:** Scegli tra **Attiva/Disattiva** (premi la scorciatoia per iniziare, premi di nuovo per fermarti e digitare) e **Premi per parlare** (tieni premuto per registrare, rilascia per trascrivere e digitare).
+- **Tasto dettatura in tempo reale:** Registra un tasto di scelta rapida dedicato opzionale per la dettatura in tempo reale.
+- **Abilita fotocamera telefono (Wi-Fi):** Usa il tuo smartphone come telecamera wireless per l'Assistente in tempo reale e l'Osservatore ambientale tramite Wi-Fi locale senza installare app extra. Mostra un collegamento diretto da aprire nel browser del telefono, con opzioni per copiare il collegamento o esportare il certificato.
+- **Audio Ducking (Osservatore ambientale):** Riduce automaticamente il volume dell'audio delle applicazioni in background mentre il modello sta parlando nelle modalità Traduttore o Screen Watcher, ripristinando senza problemi il volume originale al termine.
 
 Nota: Questa scheda viene visualizzata solo quando **Google Gemini** (o un fornitore personalizzato compatibile con Gemini) è il tuo fornitore attivo.
 
 ### 1.3 Scheda Comportamento IA
 
-- **Creatività (temperatura):** controlla il livello di casualità dell’IA. Valori più bassi sono preferibili per traduzioni e OCR accurati.
+- **Creatività (temperatura):** controlla il livello di casualità e creatività dell’IA (da 0.0 a 2.0). Valori più bassi sono preferibili per traduzioni e OCR accurati.
 
 ### 1.4 Scheda Lingue di traduzione
 
 - **Lingua di origine:** Seleziona la lingua di input predefinita.
 - **Lingua di arrivo:** Seleziona la lingua di traduzione di arrivo principale.
 - **Lingua di risposta IA:** Seleziona la lingua per le risposte generali dell'IA.
+- **Lingua di dettatura:** Seleziona la lingua per la dettatura vocale indipendentemente dalla lingua di origine della traduzione.
 - **Scambio intelligente:** Scambia automaticamente la lingua di origine e di arrivo in base all'input rilevato.
 
 ### 1.5 Scheda Lettore documenti
@@ -108,39 +115,39 @@ Per evitare conflitti da tastiera, questo componente aggiuntivo utilizza un **li
 1. Premere **NVDA + Shift + V** (tasto principale) per attivare il livello (verrà emesso un segnale acustico).
 2. Rilasciare i tasti, quindi premere uno dei seguenti tasti singoli:
 
-| Tasto                 | Funzione                                                                  | Descrizione                                                                                                                                                                                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Shift + A**         | **Operatore IA**                                                          | **Autonomous Operation:** Tell the AI to perform a task on your screen. Pressing it again instantly aborts active operations.                                                                                                 |
-| **E**                 | **Esploratore interfaccia**                                               | **Clic interattivo:** identifica e fa clic sugli elementi dell’interfaccia in qualsiasi applicazione.                                                                                                                                         |
-| **T**                 | Traduttore intelligente                                                   | Traduce il testo sotto il cursore navigatore o la selezione.                                                                                                                                                                                                  |
-| **Shift + T**         | Traduttore appunti                                                        | Traduce il contenuto attualmente presente negli appunti.                                                                                                                                                                                                      |
-| **R**                 | Rifinitore testo                                                          | Riassume, corregge la grammatica, spiega o esegue **prompt personalizzati**.                                                                                                                                                                                  |
-| **V**                 | Visione oggetto                                                           | Descrive l’oggetto navigatore corrente.                                                                                                                                                                                                                       |
-| **O**                 | Visione schermo intero                                                    | Analizza il layout e il contenuto dell’intero schermo.                                                                                                                                                                                                        |
-| **Shift + V**         | Analisi video online                                                      | Analizza video di **YouTube**, **Instagram**, **TikTok** o **Twitter (X)**.                                                                                                                                                                |
-| **Control + V**       | Local Video Recording                                                     | Records a silent video of your screen and analyzes the actions and layout.                                                                                                                                                                                    |
-| **D**                 | Lettore documenti                                                         | Lettore avanzato per PDF e immagini con selezione dell’intervallo di pagine.                                                                                                                                                                                  |
-| **F**                 | **Azione file intelligente**                                              | Riconoscimento contestuale di immagini, PDF o file TIFF selezionati.                                                                                                                                                                                          |
-| **A**                 | Media Transcription & Dubbing                         | Transcribe or Dub audio/video files (MP3, WAV, MP4, etc.) into your target language.                                                                                                                                       |
-| **C**                 | Risolutore CAPTCHA                                                        | Cattura e risolve CAPTCHA (supporta portali governativi).                                                                                                                                                                                  |
-| **Shift + C**         | Direct Chat                                                               | Opens a direct text-based chat interface with the AI.                                                                                                                                                                                                         |
-| **S**                 | Dettatura intelligente                                                    | Converte il parlato in testo. Premere per avviare la registrazione, di nuovo per interrompere e scrivere.                                                                                                                                     |
-| **Control+T**         | Trascrizione audio                                                        | Transcribes, translates, and types the result based on your language settings.                                                                                                                                                                                |
-| **Control+L**         | _Disponibile solo quando è selezionato “Personalizzato”._ | **Real-time Copilot (Gemini only):** Starts or ends a live voice and screen conversation with the AI assistant.                                                                                                            |
-| **Control+A**         | **Operatore in tempo reale**                                              | **Controllo autonomo del computer (solo Gemini):** Avvia o termina una sessione dell'operatore in tempo reale per delegare schermo e azioni all'IA.                                                                        |
-| **G**                 | **Gestore delle chiavi API Gemini**                                       | **Crea la tua chiave API senza il web (solo Gemini):** Apre il gestore che configura le impostazioni necessarie sul computer, apre il browser per accedere e crea, copia o elimina una chiave per il progetto selezionato. |
-| **I**                 | Segnalazione dello stato                                                  | Annuncia l'avanzamento corrente (ad es. "Scansione in corso...", "Inattivo").                                                                                              |
-| **L**                 | **Etichetta oggetto**                                                     | **Etichettatura semantica con IA:** Assegna un'etichetta permanente all'oggetto del navigatore o all'icona correntemente focalizzata.                                                                                                         |
-| **Shift + L**         | **Gestisci/Scansiona etichette**                                          | Apre il Gestore etichette (se presenti) o analizza l'applicazione per individuare elementi non etichettati.                                                                                                                                |
-| **U**                 | Controllo aggiornamenti                                                   | Controlla manualmente su GitHub la disponibilità della versione più recente del componente aggiuntivo.                                                                                                                                                        |
-| **Spazio**            | Richiama l'ultimo risultato                                               | Mostra l'ultima risposta dell'IA in una finestra di chat per la revisione o ulteriori domande.                                                                                                                                                                |
-| **H**                 | Guida ai comandi                                                          | Mostra un elenco di tutti i tasti di scelta rapida disponibili.                                                                                                                                                                                               |
-| **Control + H**       | **Cronologia**                                                            | Apre la finestra di dialogo della cronologia con l'elenco delle chat e dei documenti passati, con filtri per tipo e opzioni di eliminazione.                                                                                                                  |
-| **Alt + S**           | Impostazioni                                                              | Apre la finestra di dialogo delle impostazioni di Vision Assistant Pro.                                                                                                                                                                                       |
-| **Alt + Q**           | Rapporto sulle chiavi con quota esaurita                                  | Segnala il numero di chiavi API Gemini che hanno superato la quota giornaliera, quali modelli sono interessati e l'orario di ripristino.                                                                                                                      |
-| **Alt + M**           | Verifica dell'instradamento                                               | Segnala i modelli di IA attualmente selezionati nell'instradamento avanzato per attività specializzate (saltando quelli predefiniti).                                                                                                      |
-| **Su / Giù**          | Navigazione impostazioni rapide                                           | Consente di navigare tra le categorie di impostazioni rapide (Provider, Modello, Uscita)... in the layer.                                                                                  |
-| **Sinistra / Destra** | Change Quick Setting                                                      | Changes the value of the currently selected quick setting.                                                                                                                                                                                                    |
+| Tasto                 | Funzione                                          | Descrizione                                                                                                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shift + A**         | **Operatore IA**                                  | **Autonomous Operation:** Tell the AI to perform a task on your screen. Pressing it again instantly aborts active operations.                                                                                                 |
+| **E**                 | **Esploratore interfaccia**                       | **Clic interattivo:** identifica e fa clic sugli elementi dell’interfaccia in qualsiasi applicazione.                                                                                                                                         |
+| **T**                 | Traduttore intelligente                           | Traduce il testo sotto il cursore navigatore o la selezione.                                                                                                                                                                                                  |
+| **Shift + T**         | Traduttore appunti                                | Traduce il contenuto attualmente presente negli appunti.                                                                                                                                                                                                      |
+| **R**                 | Rifinitore testo                                  | Riassume, corregge la grammatica, spiega o esegue **prompt personalizzati**.                                                                                                                                                                                  |
+| **V**                 | Visione oggetto                                   | Descrive l’oggetto navigatore corrente.                                                                                                                                                                                                                       |
+| **O**                 | Visione schermo intero                            | Analizza il layout e il contenuto dell’intero schermo.                                                                                                                                                                                                        |
+| **Shift + V**         | Analisi video online                              | Analizza video di **YouTube**, **Instagram**, **TikTok** o **Twitter (X)**.                                                                                                                                                                |
+| **Control + V**       | Local Video Recording                             | Records a silent video of your screen and analyzes the actions and layout.                                                                                                                                                                                    |
+| **D**                 | Lettore documenti                                 | Lettore avanzato per PDF e immagini con selezione dell’intervallo di pagine.                                                                                                                                                                                  |
+| **F**                 | **Azione file intelligente**                      | Riconoscimento contestuale di immagini, PDF o file TIFF selezionati.                                                                                                                                                                                          |
+| **A**                 | Media Transcription & Dubbing | Transcribe or Dub audio/video files (MP3, WAV, MP4, etc.) into your target language.                                                                                                                                       |
+| **C**                 | Risolutore CAPTCHA                                | Cattura e risolve CAPTCHA (supporta portali governativi).                                                                                                                                                                                  |
+| **Shift + C**         | Direct Chat                                       | Opens a direct text-based chat interface with the AI.                                                                                                                                                                                                         |
+| **S**                 | Dettatura intelligente                            | Converte il parlato in testo. Premere per avviare la registrazione, di nuovo per interrompere e scrivere.                                                                                                                                     |
+| **Control+T**         | Trascrizione audio                                | Transcribes, translates, and types the result based on your language settings.                                                                                                                                                                                |
+| **Control+L**         | **Sylwester**                                     | **Real-time Copilot (Gemini only):** Starts or ends a live voice and screen conversation with the AI assistant.                                                                                                            |
+| **Control+A**         | **Operatore in tempo reale**                      | **Controllo autonomo del computer (solo Gemini):** Avvia o termina una sessione dell'operatore in tempo reale per delegare schermo e azioni all'IA.                                                                        |
+| **G**                 | **Gestore delle chiavi API Gemini**               | **Crea la tua chiave API senza il web (solo Gemini):** Apre il gestore che configura le impostazioni necessarie sul computer, apre il browser per accedere e crea, copia o elimina una chiave per il progetto selezionato. |
+| **I**                 | Segnalazione dello stato                          | Annuncia l'avanzamento corrente (ad es. "Scansione in corso...", "Inattivo").                                                                                              |
+| **L**                 | **Etichetta oggetto**                             | **Etichettatura semantica con IA:** Assegna un'etichetta permanente all'oggetto del navigatore o all'icona correntemente focalizzata.                                                                                                         |
+| **Shift + L**         | **Gestisci/Scansiona etichette**                  | Apre il Gestore etichette (se presenti) o analizza l'applicazione per individuare elementi non etichettati.                                                                                                                                |
+| **U**                 | Controllo aggiornamenti                           | Controlla manualmente su GitHub la disponibilità della versione più recente del componente aggiuntivo.                                                                                                                                                        |
+| **Spazio**            | Richiama l'ultimo risultato                       | Mostra l'ultima risposta dell'IA in una finestra di chat per la revisione o ulteriori domande.                                                                                                                                                                |
+| **H**                 | Guida ai comandi                                  | Mostra un elenco di tutti i tasti di scelta rapida disponibili.                                                                                                                                                                                               |
+| **Control + H**       | **Cronologia**                                    | Apre la finestra di dialogo della cronologia con l'elenco delle chat e dei documenti passati, con filtri per tipo e opzioni di eliminazione.                                                                                                                  |
+| **Alt + S**           | Impostazioni                                      | Apre la finestra di dialogo delle impostazioni di Vision Assistant Pro.                                                                                                                                                                                       |
+| **Alt + Q**           | Rapporto sulle chiavi con quota esaurita          | Segnala il numero di chiavi API Gemini che hanno superato la quota giornaliera, quali modelli sono interessati e l'orario di ripristino.                                                                                                                      |
+| **Alt + M**           | Verifica dell'instradamento                       | Segnala i modelli di IA attualmente selezionati nell'instradamento avanzato per attività specializzate (saltando quelli predefiniti).                                                                                                      |
+| **Su / Giù**          | Navigazione impostazioni rapide                   | Consente di navigare tra le categorie di impostazioni rapide (Provider, Modello, Uscita)... in the layer.                                                                                  |
+| **Sinistra / Destra** | Change Quick Setting                              | Changes the value of the currently selected quick setting.                                                                                                                                                                                                    |
 
 ## 4. Chat e cronologia
 
@@ -205,17 +212,17 @@ _(Nota: questa funzionalità è esclusiva di Google Gemini e dei provider person
 - **Interruzione:** Premete **Interrompi azione operatore** nella finestra dell'Assistente in tempo reale per annullare l'attività corrente.
 - **Impostazioni:** Le istruzioni specifiche dell'operatore possono essere modificate nel Gestore dei Prompt (sezione **Live**, **Istruzione Operatore in tempo reale**). L'interruttore **Output diretto live (senza finestra)** è disponibile anche nelle Impostazioni rapide.
 
-## 6. Analisi video e audiodescrizione
+## 6. Analisi Video, Audiodescrizione e Sottotitoli dei Dialoghi
 
-> **Nota:** Le funzioni di Analisi Video e Audiodescrizione sono alimentate esclusivamente dal provider **Google Gemini**. Assicurati che il provider attivo nelle impostazioni dell'add-on sia impostato su Google Gemini.
+> **Nota:** Le funzioni di Analisi Video, Audiodescrizione e Sottotitoli dei Dialoghi sono alimentate esclusivamente dal provider **Google Gemini**. Assicurati che il provider attivo nelle impostazioni dell'add-on sia impostato su Google Gemini.
 
-Vision Assistant Pro introduce potenti funzionalità di elaborazione video progettate specificamente per gli utenti non vedenti. È in grado di analizzare sia video online che registrazioni dello schermo locali per fornire descrizioni visive estremamente dettagliate e generare script di audiodescrizione professionali (SRT).
+Vision Assistant Pro introduce potenti funzionalità di elaborazione video progettate specificamente per gli utenti non vedenti. Può analizzare sia video online che registrazioni dello schermo locali per fornire descrizioni visive altamente dettagliate, generare sottotitoli di dialoghi parlati e creare script di audiodescrizione professionali (SRT).
 
 ### 6.1 Registrazione schermo locale (Control + V)
 
 Se incontri un video silenzioso, un'animazione o un tutorial sullo schermo, puoi catturarlo direttamente:
 
-1. **Modelli personalizzati:** digitare manualmente il nome del modello (ad esempio `llama3:8b`) per ogni attività.
+1. Premi **NVDA + Shift + V** per accedere al livello dei comandi, quindi premi **Control + V**.
 2. L'add-on registrerà silenziosamente lo schermo in background.
 3. Premi nuovamente **Control + V** per interrompere la registrazione.
 4. L'IA analizzerà quindi il segmento video registrato e fornirà una descrizione estremamente dettagliata della scena, dei personaggi e delle azioni.
@@ -238,7 +245,16 @@ Per un'esperienza più strutturata, l'add-on può generare script di audiodescri
 - **Come Usare:** Per ascoltare i sottotitoli generati, posiziona semplicemente il file `.srt` nella stessa cartella del file video e assegnagli esattamente lo stesso nome. Quindi, configura il tuo lettore multimediale (ad esempio VLC o PotPlayer) per reindirizzare il testo dei sottotitoli direttamente al tuo screen reader o al motore TTS durante la riproduzione.
 - **Esperienza di Salvataggio Migliorata:** Quando salvi file SRT o MP3, la finestra di dialogo del file si apre ora per impostazione predefinita nella cartella del video sorgente, sia che tu abbia aperto il video tramite la finestra di dialogo dei file sia tramite Shift+V da Esplora File.
 
-### 6.4 Narrazione audio sincronizzata (esportazione MP3)
+### 6.4 Generazione sottotitoli dei dialoghi (SRT)
+
+Se desideri semplicemente seguire ciò che viene detto senza descrizioni visive delle scene, puoi generare sottotitoli di dialoghi puliti nel formato standard SRT:
+
+- **Trascrizione del Parlato:** L'IA si concentra esclusivamente su ciò che viene detto, catturando conversazioni e dialoghi nell'intero video con tempistiche naturali frase per frase.
+- **Traduci Sottotitoli:** Quando scegli di generare i sottotitoli, seleziona **Traduci sottotitoli** e scegli la tua lingua per tradurre automaticamente i dialoghi stranieri nella tua lingua preferita.
+- **Nome Corrispondente Automatico:** La finestra di dialogo di salvataggio suggerisce automaticamente lo stesso identico nome e la stessa cartella del video originale, in modo che i lettori multimediali come VLC o PotPlayer rilevino subito la traccia dei sottotitoli quando apri il video.
+- **Istruzioni Personalizzabili:** Puoi regolare come i sottotitoli vengono formattati o espressi nel Gestore Prompt (alla scheda **Prompt** nelle impostazioni) nella sezione **Video** alla voce **Generazione sottotitoli dei dialoghi (SRT)**.
+
+### 6.5 Narrazione audio sincronizzata (Esportazione MP3)
 
 Oltre alla semplice creazione di file SRT basati su testo, l'add-on funziona come uno strumento di produzione di audiodescrizioni completo, sintetizzando le descrizioni in parlato e miscelandole con il video. Ora puoi scegliere **Gemini Live TTS** come motore vocale, che utilizza l'API Gemini Live per generare una narrazione vocale estremamente realista e illimitata. Quando generi un MP3 per file video locali, hai a disposizione diverse modalità di missaggio:
 
@@ -254,9 +270,9 @@ L'Audio Transcriber è stato completamente riprogettato per supportare sia file 
 2. **Trascrivi e Traduci (Lingua di Arrivo)**: Trascrive il parlato e lo traduce nella lingua di arrivo configurata.
 3. **Doppia e Traduci (Lingua di Arrivo)** _(Solo Gemini)_: Una nuova e potente funzionalità che trascrive il parlato, lo traduce nella lingua di arrivo e sintetizza un doppiaggio audio vocale utilizzando il motore TTS del componente aggiuntivo.
 
-## 8. Lettore avanzato di documenti e immagini
+## 8. Advanced Document & Image Reader
 
-Il **Document Reader** trasforma i tuoi documenti in testo pulito e leggibile, consentendoti di leggere, tradurre e ascoltare qualsiasi cosa, da un libro scansionato a un mucchio di foto. Gestisce PDF multipagina, immagini complesse, formati HEIC di iPhone e persino file di testo semplice (`.txt`) e HTML (`.html`, `.htm`), che vengono aperti istantaneamente senza elaborazione OCR o IA. Seleziona più file contemporaneamente e questi verranno uniti in un unico documento continuo nell'ordine delle pagine. Sono disponibili tre motori OCR: **Chrome (Fast)**, **AI (Advanced)** per una superiore conservazione del layout e **None (Extract Text Layer)** per i PDF ricercabili, selezionabili in Impostazioni → Document Reader.
+Il **Document Reader** trasforma i tuoi documenti in testo pulito e leggibile, consentendoti di leggere, tradurre e ascoltare qualsiasi cosa, da un libro scansionato a un mucchio di foto. Gestisce PDF multipagina, immagini complesse, formati HEIC di iPhone e persino file di testo semplice (`.txt`) e HTML (`.html`, `.htm`), che vengono aperti istantaneamente senza elaborazione OCR o IA. Seleziona più file contemporaneamente e questi verranno uniti in un unico documento continuo nell'ordine delle pagine. Sono disponibili tre motori OCR — **Chrome (Fast)**, **AI (Advanced)** per una superiore conservazione del layout e **None (Extract Text Layer)** per i PDF ricercabili — selezionabili in Impostazioni → Document Reader.
 
 ### Come funziona
 
@@ -272,49 +288,52 @@ Non è necessario leggere un documento di grandi dimensioni tutto in una volta. 
 
 ### 8.2 Azione intelligente sui file
 
-Non è sempre necessario aprire prima il documento. In Esplora file di Windows, evidenzia semplicemente un PDF, un'immagine o un file di testo/HTML e premi **D** (Document Reader), oppure evidenzia un PDF o un'immagine e premi **F** (Smart File Action), all'interno del livello di comandi (Command Layer). Il componente aggiuntivo ignora istantaneamente la finestra di dialogo dei file e avvia l'elaborazione del file evidenziato. La selezione di più file contemporaneamente li elabora insieme come un unico documento.
+Non è sempre necessario aprire prima il documento. In Esplora file di Windows, evidenzia semplicemente un PDF, un'immagine o un file di testo/HTML e premi **D** (Document Reader) — oppure evidenzia un PDF o un'immagine e premi **F** (Smart File Action) — all'interno del livello di comandi (Command Layer). Il componente aggiuntivo ignora istantaneamente la finestra di dialogo dei file e avvia l'elaborazione del file evidenziato. La selezione di più file contemporaneamente li elabora insieme come un unico documento.
 
 ### 8.3 Controlli e scorciatoie del visualizzatore documenti
 
 Quando la finestra del Document Reader è aperta, puoi utilizzare i seguenti comandi:
 
-#### 1.4 Preferenze generali
+#### Scorciatoie da tastiera
 
-- **Ctrl + Pagina su:** passa alla pagina precedente.
-- **URL endpoint OCR/STT/TTS:** URL completi per servizi specifici (ad esempio `http://localhost:11434/v1/audio/speech`).
-- **Alt + A:** apre una finestra chat per porre domande sul documento.
-- **Alt + R:** forza una **nuova scansione con IA** utilizzando il provider attivo.
-- **Alt + G:** genera e salva un file audio di alta qualità (WAV/MP3). _Nascosto se il provider non supporta il TTS._
+- **Ctrl + PageDown / Ctrl + PageUp:** Passa alla pagina successiva o precedente.
+- **Freccia Giù / Su:** Quando il cursore raggiunge l'ultima riga di una pagina, premi **Giù** per passare alla pagina successiva; premi **Su** all'inizio di una pagina per tornare a quella precedente.
+- **Alt + P:** **Play with Gemini Live** / Pausa / Riprendi la riproduzione audio in streaming in tempo reale. Volta pagina automaticamente e silenziosamente in sincronia con l'audio.
+- **Alt + X:** Interrompi la riproduzione audio in tempo reale.
+- **Alt + A:** Apri una finestra di dialogo di chat per porre domande sul documento.
+- **Alt + R:** Forza una **Nuova scansione con IA** utilizzando il tuo provider attivo.
+- **Alt + G:** Genera e salva un file audio (WAV/MP3). Offre opzioni per la pagina corrente, tutte le pagine o un intervallo di pagine personalizzato (i documenti di una sola pagina vengono salvati direttamente). _(Nascosto se il provider non supporta il TTS)._
 - **Alt + S / Ctrl + S:** salva il testo estratto come file TXT o HTML.
 
 #### Pulsanti e controlli
 
-- **Modello OCR / Visione:** scegliere un modello specializzato per l’analisi delle immagini.
+- **Vai a (Go to):** Scegli qualsiasi pagina dal selettore di pagina.
 - **Visualizza formattato (View Formatted):** Visualizza l'intero documento combinato come testo formattato.
-- **Riprova le pagine nonriuscite (Retry Failed Pages):** Riprova solo i blocchi che non sono riusciti a causa di un errore temporaneo del server (es. traffico elevato). Questo pulsante compare automaticamente quando necessario.
-- **Voce TTS:** selezionare lo stile vocale preferito.
-- **Ctrl + Pagina giù:** passa alla pagina successiva.
+- **Retry Failed Pages:** Riprova solo i blocchi che non sono riusciti a causa di un errore temporaneo del server (es. traffico elevato). Questo pulsante compare automaticamente quando necessario.
+- **Play with Gemini Live / Pause / Resume / Stop:** Riproduzione in streaming di audiolibri in tempo reale. Se modifichi il tuo dispositivo di riproduzione audio nelle Impostazioni rapide o nelle Impostazioni durante la riproduzione o in pausa, la riproduzione viene reindirizzata al volo sul nuovo dispositivo.
+- **Voce TTS / Motore TTS:** Scegli la voce e, su Gemini, seleziona tra **Standard TTS** e streaming **Gemini Live**.
+- **Precedente / Successivo:** Spostati tra le pagine (coincide con le scorciatoie Ctrl+PageUp/Down).
 
 ### 8.4 Documenti recenti (D)
 
-**Documenti recenti nel lettore**: Premendo **D** nel livello dei comandi vengono ora mostrati per primi i documenti letti di recente. Scegline uno per continuare dalla pagina in cui ti trovavi — anche quando l'OCR ha già terminato — oppure premi **Apri file...** (`Ctrl + O`) per esplorare come al solito.
+Premendo **D** nel livello dei comandi vengono mostrati per primi i documenti letti di recente. Scegline uno per continuare dalla pagina in cui ti trovavi — anche quando l'OCR ha già terminato — oppure premi **Apri file...** (`Ctrl + O`) per esplorare un file come al solito. Puoi anche premere **F2** (o fare clic su **Rinomina**) su qualsiasi documento nell'elenco per assegnargli un titolo personalizzato.
 
-## 9. Etichettatura semantica con IA ed esploratore interfaccia utente
+## 9. Semantic AI Labeling & UI Explorer
 
-Bloccato in un'applicazione piena di "pulsante senza etichetta"? Il motore di Etichettatura AI Semantica risolve questo problema in modo permanente.
+Stuck in an application with "unlabeled button" everywhere? The Semantic AI Labeling engine solves this permanently.
 
 ### 9.1 Etichettatura permanente degli oggetti (L)
 
-Posiziona il fuoco del tuo screen reader su un'immagine o un anello senza etichetta e premi **L** nel Livello di Comandi. L'AI analizzerà visivamente il pulsante, ne determinerà la funzione e applicherà un'etichetta permanente.
-_A differenza dei vecchi strumenti di etichettatura per screen reader, questo componente aggiuntivo utilizza un avanzato sistema ibrido di "Firma Oggetto" (AutomationId/ControlID). Le tue etichette personalizzate resisteranno al ridimensionamento delle finestre, al cambio di monitor e agli aggiornamenti delle applicazioni!_
+Focus your screen reader on an unlabeled graphic or button and press **L** in the Command Layer. The AI will look at the button visually, determine its function, and apply a permanent label.
+_Unlike older screen reader labeling tools, this add-on uses an advanced hybrid "Object Signature" system (AutomationId/ControlID). Your custom labels will survive window resizing, monitor switching, and application updates!_
 
 ### 9.2 Scansione completa dell'applicazione (Shift + L)
 
-Premi **Shift + L** per scansionare l'intera finestra attiva in una sola volta. L'AI individuerà tutti gli elementi privi di etichetta e li nominerà in modo intelligente in un unico passaggio. In seguito potrai gestire, rinominare o eliminare in blocco queste etichette dal Gestore Etichette integrato.
+Press **Shift + L** to scan the entire active window at once. The AI will find all unlabeled elements and intelligently name them in one go. You can later manage, rename, or batch-delete these labels from the built-in Label Manager.
 
 ### 9.3 Esploratore interfaccia utente (E)
 
-Hai bisogno di interagire con un elemento senza dovervi navigare manualmente? Premi **E** per attivare l'Esploratore Interfaccia Utente. L'AI scansionerà lo schermo e genererà un elenco accessibile di ogni elemento cliccabile (ignorando i disturbi di sistema come le barre delle applicazioni). Scegli un elemento dall'elenco e il componente aggiuntivo cicliccherà sopra all'istante per te.
+Need to interact with an element without navigating to it manually? Press **E** to activate the UI Explorer. The AI will scan the screen and generate an accessible list of every clickable element (ignoring system noise like taskbars). Pick an item from the list, and the add-on will instantly click it for you.
 
 ## 10. Assistente vocale in tempo reale
 
@@ -368,12 +387,12 @@ Ciascun prompt personalizzato può definire individualmente il comportamento di 
 - `[selection]`: testo attualmente selezionato.
 - `[clipboard]`: contenuto degli appunti.
 - `[screen_obj]`: schermata dell’oggetto navigatore.
-- `[clipboard]`: contenuto degli appunti.
-- 2.1 Scorciatoie del lettore documenti (all’interno del visualizzatore)
-- `[screen_obj]`: schermata dell’oggetto navigatore.
-- `[file_audio]`: seleziona un file audio da analizzare (MP3, WAV, OGG).
 - `[screen_full]`: schermata completa dello schermo.
-- `[file_ocr]`: seleziona un file immagine/PDF per l’estrazione del testo.
+- `[clipboard]`: contenuto degli appunti.
+- `[file_read]`: seleziona un documento da leggere (TXT, codice, PDF).
+- `[screen_obj]`: schermata dell’oggetto navigatore.
+- ***
+- **Nota:** è necessaria una connessione Internet attiva per tutte le funzioni IA. I documenti multipagina vengono elaborati automaticamente.
 - `[file_read]`: seleziona un documento da leggere (TXT, codice, PDF).
 - `[file_audio]`: seleziona un file audio da analizzare (MP3, WAV, OGG).
 - `[ambient_screen]`: Avvia la sessione in background continua dell'Osservatore dello schermo.
@@ -433,7 +452,7 @@ Rimani aggiornato sulle ultime notizie, funzionalità e versioni:
 
 ### Reporting Bugs & Logs
 
-When opening a GitHub issue or asking for support, please include details about your active AI provider, model, and NVDA version. If you are experiencing connection issues or unexpected crashes, enable the dedicated log file in **Settings > Advanced**, recreate the issue, and attach your `vision_assistant.log` file to help us resolve the problem faster.
+Quando apri una segnalazione su GitHub o chiedi supporto, includi i dettagli sul tuo provider di IA attivo, sul modello e sulla versione di NVDA in uso. Se riscontri problemi di connessione o arresti anomali inattesi, abilita il file di log dedicato in **Impostazioni > Avanzate**, riproduci il problema e allega il file `vision_assistant.log` per aiutarci a risolvere il problema più rapidamente.
 
 ## 15. Sostenitori del progetto
 
@@ -447,11 +466,26 @@ Un sentito ringraziamento ai membri della comunità che supportano lo sviluppo e
 - **Arne Siebert**
 - **Schalkefan**
 - **Rainer Brell**
+- **Martin Kirchner**
 - **[avalai.org](https://avalai.org)**
 
 _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi trovare l’opzione **Dona** nel menu Strumenti di NVDA (sottomenu Vision Assistant) oppure durante la procedura di configurazione dopo l’installazione._
 
 ---
+
+## Changes for 2026.12.03
+
+- **Dialogue Subtitles Generation (SRT)**: In addition to audio descriptions, you can now generate clean dialogue subtitles in SRT format from any video. The AI transcribes spoken conversations with accurate timestamps without visual scene descriptions, supports optional translation into your chosen language, and saves with the same name as your video so players like VLC load them automatically.
+- **Live Audio Book Player in Document Reader**: The Document Reader now features real-time streaming audio playback powered by Gemini Live TTS! Press **Alt+P** (`Play with Gemini Live`) to start listening to your book or document page-by-page with near-zero latency. Press **Alt+P** again to Pause or Resume, and **Alt+X** to Stop. Pages advance automatically and silently in sync with the audio, and your exact reading position is saved to history so you can resume anytime. If you switch your audio output device (via Quick Settings `NVDA+Shift+V` or Settings) while playing or paused, playback smoothly redirects to the new device on the fly.
+- **Live Dictation with Gemini Streaming STT**: Added real-time speech dictation powered by Gemini's native live transcribe model. Supports continuous voice dictation with both **Toggle** and **Push to Talk** modes and configurable shortcut gestures.
+- **Dedicated Dictation Language in Translation Settings**: You can now configure your dictation language independently in the **Translation Languages** settings tab (or via Quick Settings) without affecting your general translation source language.
+- **Redesigned Audio Generation with Custom Page Range**: The **Generate Audio** feature (`Alt+G`) in the Document Reader has been completely redesigned! In multi-page documents, you can now choose between generating audio for the **Current Page**, **All Pages**, or specify a custom **Page Range** with smart defaults (automatically pre-filling the current page in "From" and the final page in "To"). For single-page documents, the selection menu is automatically bypassed, taking you straight to the save dialog.
+- **Rename Entries in History & Recent Documents**: You can now rename any entry in the **History** dialog (`Control+H`) and **Recent Documents** list (`D`)! Press **F2** (or click the new **Rename** button) on any item in the list to give it a custom, meaningful title. Custom titles are stored permanently and preserved even when reopening, re-scanning, or continuing your reading.
+- **Welcome & Quick Start Onboarding Dialog**: For new users installing the add-on without configured API keys, Vision Assistant Pro now greets you with an accessible **Welcome & Quick Start** dialog on your first launch after restarting NVDA! It introduces the Command Layer Master Key (`NVDA + Shift + V`), summarizes essential capabilities (such as multi-page OCR, video audio description, live voice assistant, and AI operator), and provides direct one-click buttons to automatically generate a free Gemini API key, open Settings, or view Shortcuts Help. It automatically saves its completion status in the configuration so it never interrupts subsequent restarts, completely replacing the old disruptive installation prompt.
+- **Fixed AI Operator Clicking Accuracy on Scaled Displays**: Resolved an issue where computer control actions could miss their target or click in the wrong position when Windows display scaling was set higher than 100%. Full-screen captures now maintain exact screen proportions across all display scaling settings.
+- **Screen Capture with Active Screen Curtain via WGC**: Integrated Windows Graphics Capture (WGC) for NVDA 2026.3 and later on Windows 10 and 11. Full screen, active window, and object vision captures now capture screen content cleanly even when NVDA's Screen Curtain is active, without requiring users to disable the curtain.
+- **Phone Camera (Wi-Fi) Video Source**: Use your smartphone as a wireless camera for Live Assistant and Ambient Observer over local Wi-Fi without installing extra apps. Simply open the displayed link in your phone's browser to stream video live to NVDA, switch between front and rear cameras, and toggle the flashlight directly on your phone.
+- **Audio Ducking in Ambient Observer**: Added optional background audio ducking for Translator and Screen Watcher modes. Automatically ducks volume across active Windows applications while the model is speaking, smoothly restoring original volume when explanation completes.
 
 ## Modifiche per 2026.10.15
 
@@ -589,11 +623,11 @@ _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi
 - **Refined UI Explorer Accuracy**: Improved the UI Explorer prompt to better identify element types (like List Items) and accurately report states such as "(Checked)", "(Selected)", or "(Expanded)" while ignoring Windows system components like the Taskbar and Clock.
 - **Installation Setup Reminder**: Added a notification after installation to guide users to the settings menu for configuring their API keys and preferences.
 
-## Changes for 5.5.2
+## Changes for 5.5 (The Automation Update)
 
-- **Fixed AI Operator Typing Issue:** Resolved a bug where the letter 'v' was typed instead of pasting text on certain systems. This fix addresses timing conflicts that occurred during high system load.
-- **Enhanced Stability:** Added robust error handling for clipboard operations to prevent addon crashes when the system clipboard is temporarily locked by other applications.
-- **Timing Optimization:** Adjusted internal delays for keyboard events to ensure higher reliability across different system speeds and better compatibility with third-party Clipboard Managers.
+- **AI Operator (Autonomous Control - Shift+A):** This is the crown jewel of v5.5. Vision Assistant Pro has graduated from being a passive assistant to becoming your personal **AI Operator**. It doesn't just describe the screen—it takes command.
+- **Visual UI Explorer (E):** Tired of navigating through "unlabeled buttons"? Press **E** to activate the UI Explorer. The AI will scan the entire window and generate a list of every clickable element it sees—including icons, graphics, and menus. Simply pick an item from the list, and the AI Operator will click it for you. It’s like having an "accessible layer" on top of any app.
+- **Context-Aware Smart File Action (F):** The "F" key has been completely overhauled. It no longer assumes you only want OCR. When you select a single image, it now intelligently asks for your intent: you can choose a **Detailed Visual Description** to understand the scene or a **Structured Text Extraction (OCR)** for reading. The menu adapts dynamically based on the file type and your active AI engine.
 
 ## Changes for 5.5 (The Automation Update)
 
@@ -608,7 +642,7 @@ _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi
 ## Changes for 5.0
 
 - **Multi-Provider Architecture**: Added full support for **OpenAI**, **Groq**, and **Mistral** alongside Google Gemini. Users can now choose their preferred AI backend.
-- **Advanced Model Routing**: Users of native providers (Gemini, OpenAI, etc.) can now select specific models from a dropdown list for different tasks (OCR, STT, TTS).
+- **Advanced Model Routing**: Users of native providers (Gemini, OpenAI, etc.) can now select specific models from a dropdown list for different tasks (OCR, STT, TTS). can now select specific models from a dropdown list for different tasks (OCR, STT, TTS).
 - **Advanced Endpoint Configuration**: Custom provider users can manually input specific URLs and model names for granular control over local or third-party servers.
 - **Smart Feature Visibility**: The settings menu and Document Reader UI now automatically hide unsupported features (like TTS) based on the selected provider.
 - **Dynamic Model Fetching**: The addon now fetches the available model list directly from the provider's API, ensuring compatibility with new models as soon as they are released.
@@ -663,7 +697,7 @@ _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi
 ## Changes for 3.5.0
 
 \*   \*\*Command Layer:\*\* Introduced a Command Layer system (default: `NVDA+Shift+V`) to group shortcuts under a single master key. For example, instead of pressing `NVDA+Control+Shift+T` for translation, you now press `NVDA+Shift+V` followed by `T`.
-\*   \*\*Online Video Analysis:\*\* Added a new feature to analyze YouTube and Instagram videos directly by providing a URL.
+\*\*Analisi di video online:\*\* Aggiunta una nuova funzione per analizzare video di YouTube e Instagram direttamente fornendo un URL.
 
 ## Changes for 3.1.0
 
@@ -684,7 +718,7 @@ _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi
 - **Formatted View:** Added a "View Formatted" button in chat dialogs to view the conversation with proper styling (Headings, Bold, Code) in a standard browseable window.
 - **Markdown Setting:** Added a new option "Clean Markdown in Chat" in Settings. Unchecking this allows users to see raw Markdown syntax (e.g., `**`, `#`) in the chat window.
 - **Dialog Management:** Fixed an issue where the "Refine Text" or chat windows would open multiple times or fail to focus correctly.
-- **UX Improvements:** Standardized file dialog titles to "Open" and removed redundant speech announcements (e.g., "Opening menu...") for a smoother experience.
+- **UX Improvements:** Standardized file dialog titles to "Open" and removed redundant speech announcements (e.g., "Opening menu...") for a smoother experience. for a smoother experience.
 
 ## Changes for 2.8
 
@@ -721,9 +755,9 @@ _Se desideri sostenere economicamente il progetto e vedere il tuo nome qui, puoi
 - Switched to Gemini File API for better handling of PDF and audio files.
 - Fixed crash when translating text containing curly braces.
 
-## Changes for 2.1.1
+## Changes for 2.1
 
-- Fixed an issue where the [file_ocr] variable was not functioning correctly within Custom Prompts.
+- Standardized all shortcuts to use NVDA+Control+Shift to eliminate conflicts with NVDA's Laptop layout and system hotkeys.
 
 ## Changes for 2.1
 

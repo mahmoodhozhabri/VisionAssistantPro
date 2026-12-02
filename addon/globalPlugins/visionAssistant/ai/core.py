@@ -171,7 +171,7 @@ class AIHandler:
 				if (
 					("live" in mid or "native-audio" in mid or "native_audio" in mid)
 					and "transcribe" not in mid
-					and not any(x in mid or x in mname for x in ["robotic", "lyria"])
+					and not any(x in mid or x in mname for x in ["robotic", "lyria", "genie"])
 				):
 					filtered.append((mid_orig, mname_orig))
 			return filtered
@@ -182,6 +182,15 @@ class AIHandler:
 				mid = mid_orig.lower()
 				mname = mname_orig.lower()
 				if "tts" in mid and "live" not in mid:
+					filtered.append((mid_orig, mname_orig))
+			return filtered
+
+		if t in ("live_dictation", "live_stt"):
+			filtered = []
+			for mid_orig, mname_orig in models_info:
+				mid = mid_orig.lower()
+				mname = mname_orig.lower()
+				if ("transcribe" in mid or "transcribe" in mname) and ("live" in mid or "live" in mname):
 					filtered.append((mid_orig, mname_orig))
 			return filtered
 
@@ -208,6 +217,8 @@ class AIHandler:
 			"video",
 			"customtools",
 			"transcribe",
+			"decision",
+			"genie",
 		]
 
 		if t == "stt":
@@ -231,6 +242,16 @@ class AIHandler:
 					filtered.append((mid_orig, mname_orig))
 				elif not any(x in mid or x in mname for x in (base_excluded + ["computer"])):
 					filtered.append((mid_orig, mname_orig))
+			return filtered
+
+		if t == "video":
+			filtered = []
+			for mid_orig, mname_orig in models_info:
+				mid = mid_orig.lower()
+				mname = mname_orig.lower()
+				if any(x in mid or x in mname for x in (base_excluded + ["computer", "gemma"])):
+					continue
+				filtered.append((mid_orig, mname_orig))
 			return filtered
 
 		filtered = []
@@ -334,6 +355,8 @@ class AIHandler:
 				pass
 			else:
 				model = "gemini-3.8-flash-tts"
+		elif AIHandler.is_gemini() and (not model or model.lower() in ("", "auto", "default")):
+			model = "gemini-flash-latest"
 
 		if not base:
 			base_map = vision_config.DEFAULT_API_URLS
@@ -356,15 +379,17 @@ class AIHandler:
 
 		base = base.rstrip("/")
 		if AIHandler.is_gemini():
-			if ":generateContent" in base:
+			if ":generateContent" in base or "/interactions" in base:
 				return base
-			clean_base = re.sub(r"/(v1|v1beta|v1alpha)$", "", base, flags=re.IGNORECASE)
+			clean_base = re.sub(r"/(v1|v1beta|v1alpha|v1beta2)$", "", base, flags=re.IGNORECASE)
 			v_tag = "/v1beta"
 			if task_type == "models":
 				return f"{clean_base}{v_tag}/models"
 			if task_type == "upload":
 				return f"{clean_base}/upload{v_tag}/files"
-			return f"{clean_base}{v_tag}/models/{model}:generateContent"
+			if task_type in ("tts", "video", "ocr"):
+				return f"{clean_base}{v_tag}/models/{model}:generateContent"
+			return f"{clean_base}{v_tag}/interactions"
 
 		v1_base = base if "/v1" in base.lower() else f"{base}/v1"
 		if task_type == "models":
@@ -470,6 +495,36 @@ class AIHandler:
 			return []
 
 	@staticmethod
+	def _sanitize_prompt_for_log(obj):
+		if isinstance(obj, dict):
+			clean = {}
+			for k, v in obj.items():
+				if k in ("inline_data", "inlineData") and isinstance(v, dict):
+					mime = v.get("mime_type") or v.get("mimeType", "image")
+					d_len = len(v.get("data", ""))
+					clean[k] = {"mime_type": mime, "data": f"<base64 data, {d_len} chars>"}
+				elif k == "data" and isinstance(v, str) and len(v) > 200:
+					clean[k] = f"<base64 data, {len(v)} chars>"
+				elif k in ("image_url", "imageUrl") and isinstance(v, dict):
+					url = v.get("url", "")
+					if isinstance(url, str) and url.startswith("data:") and ";base64," in url:
+						clean[k] = {"url": f"<data_url, {len(url)} chars>"}
+					else:
+						clean[k] = v
+				else:
+					clean[k] = AIHandler._sanitize_prompt_for_log(v)
+			return clean
+		if isinstance(obj, list):
+			return [AIHandler._sanitize_prompt_for_log(item) for item in obj]
+		if isinstance(obj, tuple):
+			return tuple(AIHandler._sanitize_prompt_for_log(item) for item in obj)
+		if isinstance(obj, str):
+			if len(obj) > 1000 and "base64," in obj:
+				return re.sub(r'data:image/[^;]+;base64,[A-Za-z0-9+/=]{100,}', '<base64 image truncated>', obj)
+			return obj
+		return obj
+
+	@staticmethod
 	def call(prompt, attachments=None, json_mode=False, task="chat"):
 		p_name = nvda_config.conf["VisionAssistant"].get("active_provider", "gemini")
 		if not isinstance(p_name, str) or not p_name.strip():
@@ -480,7 +535,7 @@ class AIHandler:
 		log.info(
 			f"AI call started: provider={p_name}, task={task}, endpoint={endpoint}, prompt_len={len(prompt or '')}, attachments={att_count}",
 		)
-		log.debug(f"AI call PROMPT:\n{prompt}")
+		log.debug(f"AI call PROMPT:\n{AIHandler._sanitize_prompt_for_log(prompt)}")
 
 		if AIHandler.is_gemini():
 			forced_key = None

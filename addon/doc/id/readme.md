@@ -1,6 +1,6 @@
 # Dokumentasi Vision Assistant Pro
 
-<!-- DOWNLOAD_COUNT_START --> Total Unduhan: 62.863 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,051 <!-- DOWNLOAD_COUNT_END -->
 
 Vision Assistant Pro dilengkapi dengan berbagai alat canggih. Berikut adalah beberapa skenario umum untuk membantu Anda memilih fitur yang tepat: Add-on ini menggunakan mesin AI kelas dunia untuk membaca layar secara cerdas, menerjemahkan, mendikte dengan suara, dan menganalisis dokumen.
 
@@ -8,7 +8,9 @@ _Add-on ini dirilis untuk komunitas dalam rangka memperingati Hari Internasional
 
 ## 1. Pengaturan & Konfigurasi
 
-Buka **Menu NVDA > Preferensi > Pengaturan > Vision Assistant Pro**. Dialog pengaturan tersusun dalam 8 tab yang aksesibel: **Koneksi**, **Perilaku AI**, **Bahasa Terjemahan**, **Pembaca Dokumen**, **Video**, **CAPTCHA**, **Prompt**, dan **Lanjutan**. Dialog pengaturan terdiri dari 9 tab yang aksesibel: **Koneksi**, **Asisten Langsung**, **Perilaku AI**, **Bahasa Terjemahan**, **Pembaca Dokumen**, **Video**, **CAPTCHA**, **Prompt**, dan **Lanjutan**.
+Saat Anda memasang Vision Assistant Pro untuk pertama kalinya dan belum mengatur kunci API, dialog **Selamat Datang & Panduan Singkat** yang aksesibel akan muncul otomatis saat Anda pertama kali menjalankan add-on setelah memulai ulang NVDA. Dialog ini memperkenalkan Lapisan Perintah (`NVDA + Shift + V`) dan memungkinkan Anda membuat kunci API Gemini gratis dengan sekali klik, membuka Pengaturan, atau melihat Bantuan Pintasan.
+
+Untuk mengubah pengaturan kapan saja, buka **Menu NVDA > Preferensi > Pengaturan > Vision Assistant Pro**. Dialog pengaturan terdiri dari 9 tab yang aksesibel: **Koneksi**, **Asisten Langsung**, **Perilaku AI**, **Bahasa Terjemahan**, **Pembaca Dokumen**, **Video**, **CAPTCHA**, **Prompt**, dan **Lanjutan**.
 
 ### 1.1 Tab Koneksi
 
@@ -23,8 +25,8 @@ Buka **Menu NVDA > Preferensi > Pengaturan > Vision Assistant Pro**. Dialog peng
   - **Proksi SOCKS5:** Menggunakan tunneling penerusan melalui SOCKS5 dengan autentikasi nama pengguna/kata sandi RFC 1929 dan resolusi nama domain.
   - **Proksi HTTP:** Menggunakan tunneling penerusan melalui proksi HTTP dengan autentikasi Basic.
   - **Proksi Balik:** Mengganti endpoint secara langsung untuk gateway AI kustom dan server mirror yang dihosting sendiri (kredensial dinonaktifkan dalam mode ini).
-- **Simpan obrolan ke riwayat:** Menyimpan percakapan Anda dalam daftar Riwayat.
-- **Opsi Koneksi & Keluaran:** Atur URL Proksi, pemeriksaan pembaruan saat mulai, Bersihkan Markdown dalam Obrolan, salin respons AI ke papan klip, Keluaran Langsung (Tanpa Jendela Obrolan), dan Keluaran Langsung Asisten Langsung.
+- **Uji Koneksi Proksi:** Tombol non-pemblokiran yang menguji konektivitas dan mengukur latensi server dalam milidetik (diucapkan melalui NVDA).
+- **Opsi Koneksi & Keluaran:** Konfigurasikan pemeriksaan pembaruan saat mulai, Bersihkan Markdown dalam Obrolan, salin respons AI ke papan klip, dan Keluaran Langsung (Tanpa Jendela Obrolan).
 - **Simpan Percakapan ke Riwayat:** Menyimpan percakapan Anda dalam daftar Riwayat.
 
 ### 1.2 Tab Asisten Langsung
@@ -32,8 +34,12 @@ Buka **Menu NVDA > Preferensi > Pengaturan > Vision Assistant Pro**. Dialog peng
 - **Asisten Langsung: Keluaran Langsung (Tanpa Jendela):** Memulai Asisten Langsung tanpa jendela percakapan; buka jendelanya nanti dengan tombol Tampilkan Kembali Hasil Terakhir (`Space`).
 - **Tekan untuk Bicara:** Mengaktifkan atau menonaktifkan mode tekan untuk bicara. Saat diaktifkan, mikrofon hanya mengirim audio selama Anda menahan tombol yang ditetapkan.
 - **Tombol Tekan untuk Bicara:** Tekan tombol untuk merekam pintasannya (misalnya `F12` atau `Ctrl+F12`) — Anda bahkan dapat menetapkan satu tombol pengubah seperti `Left Ctrl`. Tahan tombol untuk berbicara dan lepaskan untuk selesai; bunyi bip singkat mengonfirmasi setiap penekanan dan pelepasan.
+- **Mode Dikte Langsung:** Pilih antara **Beralih** (tekan pintasan untuk mulai, tekan lagi untuk berhenti dan mengetik) dan **Tekan untuk Bicara** (tahan untuk merekam, lepaskan untuk mentranskripsikan dan mengetik).
+- **Tombol Dikte Langsung:** Rekam pintasan khusus untuk Dikte Langsung jika diperlukan.
+- **Aktifkan Kamera Ponsel (Wi-Fi):** Gunakan ponsel cerdas Anda sebagai kamera nirkabel untuk Asisten Langsung dan Pengamat Sekitar melalui Wi-Fi lokal tanpa memasang aplikasi tambahan. Menampilkan tautan langsung untuk dibuka di peramban ponsel Anda, dengan opsi untuk menyalin tautan atau mengekspor sertifikat.
+- **Peredaman Audio (Pengamat Lingkungan):** Secara otomatis meredam audio aplikasi latar belakang saat model sedang berbicara dalam mode Penerjemah atau Pengamat Layar, dan dengan mulus mengembalikan volume asal setelah selesai.
 
-Catatan: Tab ini hanya muncul jika penyedia aktif Anda adalah **Google Gemini** atau penyedia Kustom yang kompatibel dengan Gemini.
+Catatan: Tab ini hanya muncul jika penyedia aktif Anda adalah **Google Gemini** (atau penyedia Kustom yang kompatibel dengan Gemini).
 
 ### 1.3 Tab Perilaku AI
 
@@ -42,9 +48,10 @@ Catatan: Tab ini hanya muncul jika penyedia aktif Anda adalah **Google Gemini** 
 ### 1.4 Tab Bahasa Terjemahan
 
 - **Bahasa Sumber:** Pilih bahasa masukan bawaan.
-- 1.2 Tab Perilaku AI
+- **Bahasa Target:** Pilih bahasa terjemahan target utama Anda.
 - **Bahasa Respons AI:** Pilih bahasa untuk respons AI secara umum.
-- 1.3 Tab Bahasa Terjemahan
+- **Bahasa Dikte:** Pilih bahasa dikte suara secara terpisah dari bahasa sumber terjemahan.
+- **Pertukaran Cerdas:** Secara otomatis menukar bahasa sumber dan target berdasarkan masukan yang terdeteksi.
 
 ### 1.5 Tab Pembaca Dokumen
 
@@ -52,14 +59,14 @@ Catatan: Tab ini hanya muncul jika penyedia aktif Anda adalah **Google Gemini** 
 - **Ukuran Batch OCR:** Tentukan jumlah halaman per permintaan (atur ke 0 agar diproses dalam satu permintaan).
 - **Deskripsikan Gambar dalam Teks:** Aktifkan deskripsi gambar di antara teks saat mengekstrak teks dokumen.
 - **Ekspor Nomor Halaman:** Aktifkan nomor dan pemisah halaman pada keluaran dokumen multihalaman.
-- 1.4 Tab Pembaca Dokumen
+- **Suara TTS:** Pilih gaya suara bawaan untuk pembuatan audio.
 - **Simpan Dokumen ke Riwayat:** Menyimpan dokumen yang dibuka dalam daftar Riwayat; teks OCR dalam cache dan data untuk melanjutkan proses tetap disimpan.
 
 ### 1.6 Tab Video
 
 - **Ukuran Potongan Video:** Tentukan durasi segmen dalam menit untuk pembuatan Deskripsi Audio (atur ke 0 untuk memproses seluruh file).
-- **Tambahkan Daftar Karakter:** Tambahkan kamus karakter sebagai entri subtitel pertama.
-- **Tambahkan Penafian AI:** Sisipkan penafian AI di awal subtitel SRT video.
+- **Tambahkan Daftar Karakter:** Opsi untuk menambahkan kamus karakter sebagai entri subtitel pertama.
+- **Tambahkan Penafian AI:** Opsi untuk menyisipkan penafian AI di awal subtitel SRT video.
 - **Kamus Karakter & Pengelolaan Serial:** Tambahkan, edit, impor, atau kelola nama karakter, deskripsi fisik, dan peran per serial — AI otomatis mencocokkan karakter yang ditemukan dengan kamus Anda dan menggabungkan karakter baru saat Anda menganalisis lebih banyak episode. 1.5 Tab Video
 
 ### 1.7 Tab CAPTCHA
@@ -69,23 +76,23 @@ Catatan: Tab ini hanya muncul jika penyedia aktif Anda adalah **Google Gemini** 
 
 ### 1.8 Tab Prompt
 
-- **Kelola Prompt:** Membuka dialog untuk menyesuaikan Prompt sistem bawaan atau membuat, mengedit, mengurutkan ulang, dan mempratinjau Prompt kustom dengan variabel dinamis seperti `[selection]` dan `[screen_fg_obj]`.
+- **Kelola Prompt:** Membuka dialog khusus untuk menyesuaikan prompt sistem bawaan atau membuat, mengedit, mengurutkan ulang, dan mempratinjau prompt kustom yang ditentukan pengguna dengan variabel dinamis (misalnya `[selection]`, `[screen_fg_obj]`, `[currentURL]`, `[text]`).
 - **Pintasan Prompt Kustom:** Tetapkan tombol pintasan khusus untuk prompt kustom langsung di Pengelola Prompt. Tekan tombol untuk merekamnya — tombol tunggal dijalankan dalam Lapisan Perintah (dan secara global sebagai `NVDA + Shift + key`), sedangkan kombinasi seperti `Control + Shift + 1` dapat langsung dijalankan secara global.
-- 1.6 Tab CAPTCHA
+- **Perilaku Umpan Balik per Prompt:** Pilih cara setiap prompt mengeluarkan hasilnya secara individual (pengaturan Global, Salin ke papan klip, Keluaran Langsung / pesan NVDA, Salin ke papan klip + Keluaran Langsung, atau Jendela obrolan).
 
 ### 1.9 Tab Lanjutan & Pencatatan Global
 
 Buka tab **Lanjutan** untuk mengatur pencatatan global add-on:
 
 - **Aktifkan file log khusus:** Mencatat semua peristiwa operasional, lalu lintas API, dan error dari seluruh modul add-on ke file terpisah (`vision_assistant.log`).
-- **Tingkat Log:** Pilih tingkat perincian antara **Debug (Semua Detail)**, **Info (Informasi Umum)**, **Peringatan (Hanya Peringatan)**, dan **Error (Hanya Error)**.
-- 1.7 Tab Prompt
-- **Kontrol Pengelolaan Log:** Gunakan **Buka File Log**, **Buka Folder Log**, atau **Bersihkan File Log** untuk memeriksa atau membersihkan data log tanpa memulai ulang NVDA dan tanpa mengganggu log standar NVDA.
-- 1.8 Tab Lanjutan & Pencatatan Global
+- **Tingkat Log:** Pilih tingkat perincian antara **Debug (Semua Detail)**, **Info (Informasi Umum)**, **Peringatan (Hanya Peringatan)**, dan **Kesalahan (Hanya Kesalahan)**.
+- **Simpan Log Selama:** Atur periode retensi otomatis untuk membersihkan entri log lama secara otomatis (mulai dari 1 jam hingga 90 hari).
+- **Kontrol Pengelolaan Log:** Gunakan **Buka File Log**, **Buka Folder Log**, atau **Bersihkan File Log** untuk memeriksa atau membersihkan data log secara langsung tanpa memulai ulang NVDA atau mengganggu log standar NVDA.
+- **Direktori Data Terpadu:** Semua file data add-on (riwayat, serial, label, progres OCR, tembolok, dan log) disimpan dalam satu folder `VisionAssistant` di dalam direktori konfigurasi NVDA Anda — menjaga semuanya tetap teratur dan membuat pencadangan manual menjadi sangat mudah.
 
 ### 1.10 Pencadangan & Pemulihan Pengaturan
 
-Tab **Lanjutan** juga memiliki bagian **Pencadangan dan Pemulihan**:
+Tab **Lanjutan** juga mencakup bagian **Pencadangan dan Pemulihan**:
 
 - **Cadangkan:** Menyimpan konfigurasi Anda ke satu berkas JSON. Saat mengekliknya, Anda dapat memilih data yang disertakan: **Semuanya** (pengaturan, label kustom, progres OCR, dan riwayat) atau **Hanya Pengaturan**.
 - **Pulihkan:** Memuat cadangan yang telah disimpan untuk memulihkan konfigurasi dan data Anda kapan saja, di komputer mana pun, atau setelah memasang ulang NVDA. Anda akan diminta mengonfirmasi terlebih dahulu karena pemulihan mengganti seluruh pengaturan dan data saat ini.
@@ -146,7 +153,7 @@ Membuat kunci API Gemini di **aistudio.google.com** sebelumnya merupakan langkah
 
 Saat jendela obrolan terbuka (Obrolan Langsung, obrolan dokumen, penyempurnaan teks, dan lainnya), gunakan:
 
-### 4.1 Pintasan Jendela Percakapan
+### 3.1 Pintasan Jendela Percakapan
 
 Saat jendela percakapan terbuka (Percakapan Langsung, percakapan dokumen, penyempurnaan teks, dan sejenisnya), Anda dapat meninjau percakapan dengan:
 
@@ -154,7 +161,7 @@ Saat jendela percakapan terbuka (Percakapan Langsung, percakapan dokumen, penyem
 - **Alt + Up:** Membaca pesan sebelumnya.
 - **Alt + C:** Menyalin pesan saat ini.
 
-### 4.2 Riwayat (Control + H)
+### 3.2 Riwayat (Control + H)
 
 Tekan **Control + H** pada Lapisan Perintah untuk membuka dialog **Riwayat** yang berisi percakapan dan dokumen sebelumnya, dengan filter berdasarkan jenis (Semua / Percakapan / Dokumen). Buka percakapan untuk melanjutkannya — termasuk berkas lampiran yang akan dilampirkan kembali secara otomatis — atau buka dokumen untuk melanjutkan membaca. Tekan **Delete** pada item untuk menghapusnya, atau **Hapus Semua** untuk mengosongkan daftar. Untuk dokumen, Delete menanyakan apakah Anda hanya ingin menghapus entri riwayat atau juga menghapus teks OCR dokumen dari cache agar pemindaian berikutnya dimulai dari awal — tersedia opsi **Jangan tanya lagi** untuk mengingat pilihan Anda.
 
@@ -173,7 +180,7 @@ Apa keunggulan utamanya? Fitur ini dapat bekerja dengan baik bahkan pada perangk
 3. 3. AI akan menganalisis layar, mengenali elemen yang sesuai, lalu menjalankan tindakan atau memberikan jawaban. Jika tugas memerlukan beberapa langkah, Operator AI akan terus bekerja hingga selesai. 4. Tekan **Shift + A** lagi kapan saja untuk langsung membatalkan operasi yang sedang berlangsung.
 4. Tekan **Shift + A** lagi kapan saja untuk langsung membatalkan operasi yang sedang berjalan.
 
-### 5.2 Tindakan yang Didukung
+### 4.2 Tindakan yang Didukung
 
 **Deskripsikan & Jawab:** "Deskripsikan tata letak layar" atau "Apa isi pesan error?"
 
@@ -187,13 +194,13 @@ Apa keunggulan utamanya? Fitur ini dapat bekerja dengan baik bahkan pada perangk
 - **Tugas Bertahap:** "Buka File Explorer, cari laporan, lalu ubah namanya menjadi final.pdf"
 - **Tugas Bertahap**: "Buka File Explorer, cari laporan, dan ubah namanya menjadi final.pdf"
 
-### 5.3 Catatan Penting
+### 4.3 Catatan Penting
 
 - **Peringatan Penggunaan API:** Karena Operator AI perlu "melihat" apa yang terjadi di layar, fitur ini mengirim tangkapan layar beresolusi tinggi pada setiap langkah. Penggunaan yang sering akan menghabiskan kuota API lebih cepat daripada fitur berbasis teks. Penggunaan yang sering akan menghabiskan kuota API jauh lebih cepat dibandingkan fitur standar berbasis teks.
 - **Aplikasi Administrator:** Jika NVDA tidak dijalankan dengan hak Administrator, Operator AI mungkin tidak dapat berinteraksi dengan jendela yang memerlukan izin lebih tinggi. Ini adalah batasan keamanan Windows, bukan bug add-on. Ini merupakan batasan keamanan Windows, bukan bug pada add-on.
 - **Praktik Terbaik:** Berikan perintah yang jelas dan spesifik. "Klik tombol Kirim berwarna biru di bagian bawah formulir" hampir selalu lebih efektif daripada sekadar "Klik tombol". "Klik tombol Kirim berwarna biru di bagian bawah formulir" hampir selalu lebih efektif daripada hanya "Klik tombolnya".
 
-### 5.4 Operator Langsung (Control+A)
+### 4.4 Operator Langsung (Control+A)
 
 Operator Langsung memungkinkan Asisten Langsung melaksanakan permintaan Anda di komputer sambil Anda berbicara dengannya, termasuk pada aplikasi yang tidak dapat dibaca oleh pembaca layar.
 _(Catatan: Fitur ini khusus untuk Google Gemini dan penyedia Kustom yang kompatibel dengan Gemini)._
@@ -205,13 +212,13 @@ _(Catatan: Fitur ini khusus untuk Google Gemini dan penyedia Kustom yang kompati
 - **Menghentikan:** Tekan **Hentikan tindakan operator** di jendela Asisten Langsung untuk membatalkan tugas saat ini.
 - **Pengaturan:** Instruksi operator dapat diedit di Pengelola Prompt (bagian **Langsung**, **Instruksi Operator Langsung**). Sakelar **Keluaran Langsung Mode Langsung (Tanpa Jendela)** juga tersedia di Pengaturan Cepat.
 
-## 6. Analisis Video & Deskripsi Audio
+## 6. Analisis Video, Deskripsi Audio & Subtitel Dialog
 
-> **Catatan:** Fitur Analisis Video dan Deskripsi Audio hanya didukung oleh penyedia **Google Gemini**. Pastikan penyedia aktif di pengaturan add-on adalah Google Gemini.
+> **Catatan:** Fitur Analisis Video, Deskripsi Audio, dan Subtitel Dialog hanya dapat digunakan dengan penyedia **Google Gemini**. Pastikan penyedia aktif di pengaturan add-on adalah Google Gemini.
 
-Vision Assistant Pro menghadirkan kemampuan pemrosesan video yang andal dan dirancang khusus bagi pengguna tunanetra. Fitur ini dapat menganalisis video daring maupun rekaman layar lokal untuk memberikan deskripsi visual yang sangat terperinci dan menghasilkan naskah Deskripsi Audio profesional (SRT).
+Vision Assistant Pro menghadirkan kemampuan pemrosesan video yang andal dan dirancang khusus bagi pengguna tunanetra. Fitur ini dapat menganalisis video daring maupun rekaman layar lokal untuk menyediakan deskripsi visual yang terperinci, membuat subtitel dialog, dan menyusun naskah Deskripsi Audio berkualitas profesional (SRT).
 
-### 6.1 Perekaman Layar Lokal (Control + V)
+### 5.1 Perekaman Layar Lokal (Control + V)
 
 Jika ada video tanpa suara, animasi, atau tutorial di layar, Anda dapat merekamnya langsung:
 
@@ -220,7 +227,7 @@ Jika ada video tanpa suara, animasi, atau tutorial di layar, Anda dapat merekamn
 3. Tekan **Control + V** lagi untuk menghentikan perekaman.
 4. AI kemudian menganalisis segmen video yang direkam dan memberikan deskripsi yang sangat terperinci tentang adegan, karakter, dan tindakan.
 
-### 6.2 Analisis Video (Shift + V)
+### 5.2 Analisis Video (Shift + V)
 
 Anda dapat menganalisis berkas video lokal maupun video daring. Cukup pilih berkas video lokal di Windows Explorer, atau salin tautan video daring ke papan klip. Anda juga dapat menekan **Shift + V** dari mana saja (misalnya dalam pemutar media) untuk membuka dialog tempat Anda memilih berkas video atau menempelkan URL secara manual.
 
@@ -228,7 +235,7 @@ Anda dapat menganalisis berkas video lokal maupun video daring. Cukup pilih berk
 - AI akan otomatis mendeteksi berkas lokal atau URL, memproses video, lalu memberikan deskripsi visual menyeluruh dan ringkasan audio.
 - **Cache Berkas Video Selama 48 Jam:** Video yang diunggah ke Gemini disimpan dalam cache selama 48 jam! Anda dapat membuat ulang keluaran SRT atau MP3 untuk video yang sama tanpa mengunggahnya kembali — bahkan setelah NVDA dimulai ulang. Cache mengenali kunci API yang digunakan dan otomatis tidak berlaku lagi saat kunci API Anda berubah.
 
-### 6.3 Pembuatan Deskripsi Audio (SRT)
+### 5.3 Pembuatan Deskripsi Audio (SRT)
 
 Untuk hasil yang lebih terstruktur, add-on dapat menghasilkan naskah Deskripsi Audio profesional dalam format SubRip (SRT) standar.
 
@@ -238,7 +245,16 @@ Untuk hasil yang lebih terstruktur, add-on dapat menghasilkan naskah Deskripsi A
 - **Cara Menggunakan:** Untuk mendengarkan subtitel yang dihasilkan, letakkan berkas `.srt` dalam folder yang sama dengan berkas video dan beri nama yang persis sama. Kemudian, atur pemutar media (misalnya VLC atau PotPlayer) agar meneruskan teks subtitel langsung ke pembaca layar atau mesin TTS selama pemutaran.
 - **Penyimpanan yang Lebih Mudah:** Saat menyimpan berkas SRT atau MP3, dialog berkas kini secara bawaan terbuka di folder video sumber, baik ketika video dibuka melalui dialog berkas maupun dengan Shift+V dari Explorer.
 
-### 6.4 Narasi Audio Tersinkron (Ekspor MP3)
+### 6.4 Pembuatan Subtitel Dialog (SRT)
+
+Jika Anda hanya ingin mengikuti percakapan tanpa deskripsi visual adegan, Anda dapat membuat subtitel dialog dalam format SRT standar:
+
+- **Transkripsi Ucapan:** AI berfokus pada ucapan dan mentranskripsikan percakapan di sepanjang video dengan pengaturan waktu yang alami untuk setiap kalimat.
+- **Terjemahkan Subtitel:** Saat memilih untuk membuat subtitel, centang **Terjemahkan subtitel** dan pilih bahasa tujuan agar dialog dalam bahasa asing diterjemahkan secara otomatis.
+- **Nama Berkas Otomatis:** Dialog penyimpanan otomatis menyarankan nama dasar dan folder yang sama dengan video asli, sehingga pemutar media seperti VLC atau PotPlayer langsung memuat subtitel saat Anda membuka video.
+- **Instruksi yang Dapat Disesuaikan:** Anda dapat menyesuaikan format atau gaya bahasa subtitel di Pengelola Prompt (pada tab **Prompt** di Pengaturan), di bagian **Video** pada **Pembuatan Subtitel Dialog (SRT)**.
+
+### 6.5 Narasi Audio Tersinkronisasi (Ekspor MP3)
 
 Selain membuat berkas SRT berbasis teks, add-on berfungsi sebagai alat produksi Deskripsi Audio lengkap dengan mengubah deskripsi menjadi ucapan dan mencampurkannya dengan video. Anda kini dapat memilih **Gemini Live TTS** sebagai mesin suara, yang menggunakan Gemini Live API untuk menghasilkan narasi suara yang sangat realistis tanpa batas. Saat membuat MP3 untuk berkas video lokal, tersedia beberapa mode pencampuran:
 
@@ -266,15 +282,15 @@ Pentranskripsi Audio telah dibangun ulang sepenuhnya untuk mendukung berkas audi
 4. Ekstraksi teks dimulai di latar belakang secara bertahap. Anda dapat menutup jendela kapan saja dan melanjutkannya nanti — tidak ada data yang hilang.
 5. Setelah halaman siap, baca di penampil: berpindah antarhalaman, lompat ke halaman tertentu, ajukan pertanyaan kepada AI, simpan teks, atau buat narasi audio.
 
-### 8.1 Pemrosesan Batch & Melanjutkan
+### 7.1 Pemrosesan Batch & Melanjutkan
 
 Anda tidak perlu membaca dokumen besar sekaligus. Masukkan rentang halaman (misalnya, `1-20`), dan AI akan memproses semua halaman di latar belakang. Jika NVDA crash atau Anda menghentikan pemindaian, add-on akan mengingat progres Anda dan menawarkan untuk **Melanjutkan (Resume)** tepat di tempat Anda berhenti! Pilih rentang halaman (misalnya `1-20`) atau gunakan pilihan bawaan untuk memproses semuanya, dan AI akan mengekstrak seluruh halaman di latar belakang. Jika NVDA berhenti mendadak atau pemindaian Anda hentikan, add-on mengingat progresnya dan menawarkan untuk **Melanjutkan** tepat dari titik terakhir — bahkan setelah NVDA dimulai ulang. Dokumen yang telah selesai juga disimpan dalam cache, sehingga saat dibuka kembali (dari Dokumen Terbaru atau melalui **D**), teks langsung dimuat tanpa menjalankan OCR lagi, kecuali berkas sumber telah berubah.
 
-### 8.2 Tindakan File Cerdas
+### 7.2 Tindakan File Cerdas
 
 Anda tidak selalu harus membuka dokumen terlebih dahulu. Di Windows File Explorer, cukup sorot PDF atau gambar dan tekan **D** (Pembaca Dokumen) atau **F** (Tindakan File Cerdas) di dalam Lapisan Perintah. Add-on akan langsung melewati dialog file dan mulai memproses file yang disorot. Di Windows File Explorer, cukup sorot berkas PDF, gambar, atau teks/HTML lalu tekan **D** (Pembaca Dokumen) — atau sorot PDF atau gambar lalu tekan **F** (Tindakan Berkas Cerdas) — dalam Lapisan Perintah. Add-on langsung melewati dialog berkas dan mulai memproses berkas yang disorot. Jika Anda memilih beberapa berkas sekaligus, semuanya diproses bersama sebagai satu dokumen.
 
-### 8.3 Kontrol & Pintasan Penampil Dokumen
+### 7.3 Kontrol & Pintasan Penampil Dokumen
 
 Saat jendela Pembaca Dokumen terbuka, Anda dapat menggunakan hal berikut:
 
@@ -282,9 +298,11 @@ Saat jendela Pembaca Dokumen terbuka, Anda dapat menggunakan hal berikut:
 
 - **Ctrl + PageDown / Ctrl + PageUp:** Pindah ke halaman berikutnya / sebelumnya.
 - **Panah Bawah / Atas:** Ketika kursor Anda mencapai baris terakhir dari suatu halaman, tekan **Panah Bawah** untuk melompat ke halaman berikutnya; tekan **Panah Atas** di bagian paling atas halaman untuk kembali ke halaman sebelumnya.
+- **Alt + P:** **Putar dengan Gemini Live** / Jeda / Lanjutkan pemutaran audio secara langsung. Halaman berpindah otomatis tanpa pemberitahuan suara, mengikuti pemutaran audio.
+- **Alt + X:** Hentikan pemutaran audio langsung.
 - **Alt + A:** Buka dialog obrolan untuk mengajukan pertanyaan tentang dokumen.
 - **Alt + R:** Paksa **Pindai ulang dengan AI** menggunakan penyedia aktif Anda.
-- **Alt + G:** Hasilkan dan simpan file audio berkualitas tinggi (WAV/MP3). _(Disembunyikan jika penyedia tidak mendukung TTS)._ **Alt + S / Ctrl + S:** Simpan teks hasil ekstraksi sebagai file TXT atau HTML.
+- **Alt + G:** Hasilkan dan simpan berkas audio (WAV/MP3). Anda dapat memilih Halaman Saat Ini, Semua Halaman, atau menentukan Rentang Halaman. Untuk dokumen satu halaman, dialog penyimpanan langsung terbuka. **Alt + S / Ctrl + S:** Simpan teks hasil ekstraksi sebagai file TXT atau HTML.
 - **Alt + S / Ctrl + S:** Menyimpan teks hasil ekstraksi sebagai berkas TXT atau HTML.
 
 #### Tombol & Kontrol
@@ -292,27 +310,28 @@ Saat jendela Pembaca Dokumen terbuka, Anda dapat menggunakan hal berikut:
 - **Ke halaman:** Memilih halaman apa pun dari pemilih halaman.
 - **Lihat Terformat:** Menampilkan seluruh dokumen sebagai teks terformat yang digabungkan.
 - **Coba Lagi Halaman yang Gagal:** Mengulangi hanya kelompok halaman yang gagal akibat kesalahan server sementara (misalnya permintaan tinggi). Tombol ini muncul otomatis saat diperlukan.
+- **Putar dengan Gemini Live / Jeda / Lanjutkan / Hentikan:** Putar buku audio secara langsung. Jika Anda mengganti perangkat keluaran audio melalui Pengaturan Cepat atau Pengaturan saat audio diputar atau dijeda, pemutaran langsung beralih ke perangkat baru.
 - **Suara TTS / Mesin TTS:** Memilih suara, dan pada Gemini, memilih antara **TTS Standar** dan streaming **Gemini Live**.
 - **Sebelumnya / Berikutnya:** Berpindah antarhalaman (sama seperti pintasan Ctrl+PageUp/Down).
 
-### 8.4 Dokumen Terbaru (D)
+### 7.4 Dokumen Terbaru (D)
 
-Menekan **D** pada Lapisan Perintah akan menampilkan daftar dokumen yang baru dibaca terlebih dahulu. Pilih dokumen untuk melanjutkan dari halaman terakhir — bahkan jika OCR sudah selesai — atau tekan **Buka Berkas...** (`Ctrl + O`) untuk memilih berkas seperti biasa.
+Menekan **D** pada Lapisan Perintah akan menampilkan daftar dokumen yang baru dibaca terlebih dahulu. Pilih dokumen untuk melanjutkan dari halaman terakhir — bahkan jika OCR sudah selesai — atau tekan **Buka Berkas...** (`Ctrl + O`) untuk memilih berkas seperti biasa. Anda juga dapat memilih dokumen dalam daftar, lalu menekan **F2** atau mengeklik **Ganti Nama** untuk memberinya judul sendiri.
 
 ## 9. Pelabelan AI Semantik & UI Explorer
 
 Kesulitan menggunakan aplikasi yang penuh dengan "tombol tanpa label"? Mesin Pelabelan AI Semantik mengatasi masalah ini secara permanen.
 
-### 9.1 Pelabelan Objek Permanen (L)
+### 8.1 Pelabelan Objek Permanen (L)
 
 Fokuskan pembaca layar Anda pada grafik atau tombol tanpa label dan tekan **L** di Lapisan Perintah. AI akan melihat tombol tersebut secara visual, menentukan fungsinya, dan menerapkan label permanen. AI akan melihat tombol secara visual, menentukan fungsinya, dan memberinya label permanen.
 _Berbeda dari alat pelabelan pembaca layar sebelumnya, add-on ini menggunakan sistem hibrida "Object Signature" yang canggih (AutomationId/ControlID). Label kustom Anda tetap bertahan meskipun ukuran jendela berubah, monitor berpindah, atau aplikasi diperbarui!_
 
-### 9.2 Pemindaian Aplikasi Penuh (Shift + L)
+### 8.2 Pemindaian Aplikasi Penuh (Shift + L)
 
 Tekan **Shift + L** untuk memindai seluruh jendela aktif sekaligus. AI akan menemukan semua elemen tanpa label dan menamainya secara cerdas sekaligus. Anda nantinya dapat mengelola, mengganti nama, atau menghapus label ini secara massal dari Pengelola Label bawaan. AI akan menemukan semua elemen tanpa label dan memberi nama yang sesuai sekaligus. Anda dapat mengelola, mengganti nama, atau menghapus banyak label sekaligus melalui Pengelola Label bawaan.
 
-### 9.3 UI Explorer (E)
+### 7.3 UI Explorer (E)
 
 Perlu berinteraksi dengan suatu elemen tanpa mencarinya secara manual? Tekan **E** untuk mengaktifkan UI Explorer. AI akan memindai layar dan menghasilkan daftar yang aksesibel dari setiap elemen yang dapat diklik (mengabaikan gangguan sistem seperti taskbar). Pilih item dari daftar, dan add-on akan langsung mengkliknya untuk Anda. Tekan **E** untuk mengaktifkan Penjelajah Antarmuka. AI akan memindai layar dan membuat daftar aksesibel berisi setiap elemen yang dapat diklik (dengan mengabaikan elemen sistem yang tidak relevan seperti bilah tugas). Pilih item dari daftar, dan add-on akan langsung mengekliknya untuk Anda.
 
@@ -321,7 +340,7 @@ Perlu berinteraksi dengan suatu elemen tanpa mencarinya secara manual? Tekan **E
 _(Catatan: Fitur ini eksklusif untuk Google Gemini dan penyedia Kustom yang kompatibel dengan Gemini)._
 **Aktivasi:** Tekan **Control + L** di Lapisan Perintah untuk membuka dialog Asisten Langsung.
 
-- **Interaksi Real-time:** Bicaralah secara alami melalui mikrofon Anda. AI akan mendengarkan suara Anda dan melihat layar aktif Anda secara bersamaan. Anda dapat mengajukan pertanyaan seperti "Apa yang sedang saya lihat?" atau "Bacakan paragraf ketiga untuk saya."
+- **Tombol tunggal** (misalnya `1`, `p`, atau `F3`): Berfungsi dalam Lapisan Perintah, dan secara global melalui `NVDA + Shift + tombol`.
 - **Kustomisasi:** Di dalam dialog, Anda dapat mengubah Gaya Suara AI (misalnya, Profesional, Ramah, Ceria) dan menyesuaikan "Kedalaman Berpikir" (Thinking Depth) untuk mengontrol seberapa mendalam analisisnya sebelum menjawab. AI akan mendengarkan suara Anda sekaligus melihat layar yang sedang aktif. Anda dapat bertanya, misalnya "Apa yang sedang saya lihat?" atau "Bacakan paragraf ketiga untuk saya."
 - **Tekan untuk Bicara:** Aktifkan **Tekan untuk Bicara** pada tab pengaturan Asisten Langsung (atau langsung dari jendela Asisten Langsung), lalu tahan tombol yang ditetapkan untuk berbicara dan lepaskan untuk selesai. Dengan begitu, mikrofon tetap dibisukan hingga Anda menekan tombol — cocok untuk lingkungan yang bising.
 - **Masukan Kamera Web:** Centang **Gunakan &Kamera Web** di jendela Asisten Langsung untuk mengirim tayangan kamera ke AI sebagai pengganti layar — Anda dapat bertanya tentang objek fisik, dokumen cetak, atau keadaan sekitar. Jika ffmpeg belum terpasang, mencentang kotak ini akan mengunduhnya sekali dengan izin Anda; opsi dinonaktifkan jika tidak ada kamera yang terdeteksi atau pengaturan privasi Windows memblokir akses kamera.
@@ -439,11 +458,26 @@ Terima kasih sebesar-besarnya kepada anggota komunitas yang mendukung pengembang
 - **Arne Siebert**
 - **Schalkefan**
 - **Rainer Brell**
+- **Martin Kirchner**
 - **[avalai.org](https://avalai.org)**
 
-_Jika ingin mendukung proyek secara finansial dan melihat nama Anda di sini, gunakan opsi **Donasi** pada menu Alat NVDA (submenu Vision Assistant) atau saat proses pengaturan setelah instalasi._
+_Jika Anda ingin mendukung proyek secara finansial dan melihat nama Anda di sini, Anda dapat menemukan opsi **Donasi** di menu Alat NVDA (submenu Vision Assistant) atau selama proses pengaturan setelah instalasi._
 
 ---
+
+## Perubahan untuk 2026.12.03
+
+- **Pembuatan Subtitel Dialog (SRT)**: Selain membuat deskripsi audio, kini Anda dapat membuat subtitel yang hanya memuat dialog dalam format SRT dari video apa pun. AI mentranskripsikan percakapan dengan penanda waktu yang akurat tanpa menyertakan deskripsi visual adegan. Subtitel dapat diterjemahkan ke bahasa pilihan Anda dan disimpan dengan nama dasar yang sama dengan video agar pemutar seperti VLC memuatnya secara otomatis.
+- **Pemutar Buku Audio Langsung di Pembaca Dokumen**: Pembaca Dokumen kini dapat memutar audio secara langsung dengan Gemini Live TTS! Tekan **Alt+P** (`Putar dengan Gemini Live`) untuk mulai mendengarkan buku atau dokumen halaman demi halaman nyaris tanpa jeda awal. Tekan **Alt+P** lagi untuk menjeda atau melanjutkan, dan **Alt+X** untuk menghentikan pemutaran. Halaman berpindah otomatis tanpa pemberitahuan suara, mengikuti pemutaran audio. Posisi baca Anda disimpan di riwayat agar Anda dapat melanjutkan dari titik yang sama kapan saja. Jika Anda mengganti perangkat keluaran audio melalui Pengaturan Cepat (`NVDA+Shift+V`) atau Pengaturan saat audio diputar atau dijeda, pemutaran langsung beralih ke perangkat baru.
+- **Dikte Langsung dengan Gemini Streaming STT**: Kini Anda dapat mendikte secara langsung menggunakan model transkripsi langsung bawaan Gemini. Mendukung dikte suara berkelanjutan dengan mode **Tekan Ulang** dan **Tekan untuk Bicara**, serta pintasan yang dapat disesuaikan.
+- **Bahasa Dikte Tersendiri di Pengaturan Terjemahan**: Kini Anda dapat memilih bahasa dikte pada tab **Bahasa Terjemahan** atau melalui Pengaturan Cepat tanpa mengubah bahasa sumber terjemahan umum.
+- **Pembuatan Audio Kini Mendukung Rentang Halaman Pilihan**: Fitur **Hasilkan Audio** (`Alt+G`) di Pembaca Dokumen telah didesain ulang! Untuk dokumen multihalaman, kini Anda dapat membuat audio dari **Halaman Saat Ini**, **Semua Halaman**, atau **Rentang Halaman** pilihan. Kolom "Dari" otomatis diisi dengan halaman saat ini, dan kolom "Sampai" dengan halaman terakhir. Untuk dokumen satu halaman, dialog penyimpanan langsung terbuka tanpa menampilkan menu pilihan halaman.
+- **Ganti Nama Entri di Riwayat & Dokumen Terakhir**: Kini Anda dapat mengganti nama entri apa pun dalam dialog **Riwayat** (`Control+H`) dan daftar **Dokumen Terakhir** (`D`)! Pilih item dalam daftar lalu tekan **F2** atau klik tombol **Ganti Nama** untuk memberinya judul yang mudah dikenali. Judul pilihan Anda disimpan secara permanen dan tetap digunakan saat Anda membuka kembali, memindai ulang, atau melanjutkan membaca dokumen.
+- **Dialog Selamat Datang & Panduan Singkat**: Jika Anda baru memasang add-on dan belum mengatur kunci API, Vision Assistant Pro kini menampilkan dialog **Selamat Datang & Panduan Singkat** yang aksesibel saat pertama kali dijalankan setelah NVDA dimulai ulang! Dialog ini memperkenalkan pintasan utama Lapisan Perintah (`NVDA + Shift + V`), merangkum fitur utama seperti OCR multihalaman, deskripsi audio video, asisten suara langsung, dan operator AI, serta menyediakan tombol untuk membuat kunci API Gemini gratis, membuka Pengaturan, atau melihat Bantuan Pintasan dengan sekali klik. Add-on otomatis menyimpan status penyelesaian panduan dalam konfigurasi agar dialog ini tidak muncul lagi saat NVDA dimulai ulang. Dialog ini menggantikan pesan pemasangan lama yang mengganggu.
+- **Perbaikan Akurasi Klik Operator AI pada Layar dengan Penskalaan**: Memperbaiki masalah yang menyebabkan tindakan kontrol komputer meleset atau mengeklik posisi yang salah saat penskalaan tampilan Windows diatur di atas 100%. Tangkapan layar penuh kini mempertahankan proporsi layar yang tepat pada semua pengaturan penskalaan tampilan.
+- **Tangkapan Layar Saat Tirai Layar Aktif melalui WGC**: Windows Graphics Capture (WGC) kini terintegrasi untuk NVDA 2026.3 dan yang lebih baru pada Windows 10 dan 11. Tangkapan untuk analisis visual pada layar penuh, jendela aktif, dan objek kini merekam konten layar dengan jelas meski Tirai Layar NVDA aktif.
+- **Sumber Video Kamera Ponsel (Wi-Fi)**: Gunakan ponsel cerdas Anda sebagai kamera nirkabel untuk Asisten Langsung dan Pengamat Sekitar melalui Wi-Fi lokal tanpa memasang aplikasi tambahan. Cukup buka tautan yang ditampilkan di peramban ponsel Anda untuk melakukan streaming video langsung ke NVDA, beralih antara kamera depan dan belakang, serta mengaktifkan lampu senter langsung di ponsel Anda.
+- **Peredaman Audio pada Pengamat Sekitar**: Menambahkan opsi peredaman audio latar belakang untuk mode Penerjemah dan Pemantau Layar. Secara otomatis meredam volume pada aplikasi Windows yang aktif saat model sedang berbicara, dan mengembalikan volume asli secara mulus saat penjelasan selesai.
 
 ## Perubahan pada 2026.10.15
 

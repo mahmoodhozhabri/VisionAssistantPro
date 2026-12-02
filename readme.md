@@ -1,6 +1,6 @@
 # Vision Assistant Pro Documentation
 
-<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,051 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 86,710 <!-- DOWNLOAD_COUNT_END -->
 
 **Vision Assistant Pro** is an advanced, multi-modal AI assistant for NVDA. It leverages world-class AI engines to provide intelligent screen reading, translation, voice dictation, and document analysis.
 
@@ -8,7 +8,9 @@ _This add-on was released to the community in honor of the International Day of 
 
 ## 1. Setup & Configuration
 
-Go to **NVDA Menu > Preferences > Settings > Vision Assistant Pro**. The settings dialog is organized into 9 accessible tabs: **Connection**, **Live Assistant**, **AI Behavior**, **Translation Languages**, **Document Reader**, **Video**, **CAPTCHA**, **Prompts**, and **Advanced**.
+When installing Vision Assistant Pro for the first time without configured API keys, an accessible **Welcome & Quick Start** dialog automatically greets you on your first launch after restarting NVDA. It introduces the Command Layer (`NVDA + Shift + V`) and allows you to create a free Gemini API key with a single click, open Settings, or browse Shortcuts Help.
+
+To configure settings anytime later, go to **NVDA Menu > Preferences > Settings > Vision Assistant Pro**. The settings dialog is organized into 9 accessible tabs: **Connection**, **Live Assistant**, **AI Behavior**, **Translation Languages**, **Document Reader**, **Video**, **CAPTCHA**, **Prompts**, and **Advanced**.
 
 ### 1.1 Connection Tab
 - **Provider:** Select your preferred AI service. Supported providers include **Google Gemini**, **OpenAI**, **Mistral**, **Groq**, **MiniMax**, and **Custom** (OpenAI-compatible servers like Ollama, LM Studio, Jan.ai, or KoboldCPP).
@@ -30,6 +32,10 @@ Go to **NVDA Menu > Preferences > Settings > Vision Assistant Pro**. The setting
 - **Live Assistant: Direct Output (No Window):** Start the Live Assistant without its conversation window; open it later with the Recall Last Result key (`Space`).
 - **Push to Talk:** Toggle push-to-talk mode. When enabled, your microphone only sends audio while you hold the assigned key.
 - **Push to Talk Key:** Press the keys to record the shortcut (for example `F12` or `Ctrl+F12`) — you can even assign a lone modifier like `Left Ctrl`. Hold the key to speak and release it to finish; a short beep confirms each press and release.
+- **Live Dictation Mode:** Select between **Toggle** (press shortcut to start, press again to stop and type) and **Push to Talk** (hold to record, release to transcribe and type).
+- **Live Dictation Key:** Record an optional dedicated shortcut key for Live Dictation.
+- **Enable Phone Camera (Wi-Fi):** Use your smartphone as a wireless camera for Live Assistant and Ambient Observer over local Wi-Fi without installing extra apps. Displays a direct link to open in your phone's browser, with options to copy the link or export the certificate.
+- **Audio Ducking (Ambient Observer):** Automatically ducks background application audio while the model is speaking in Translator or Screen Watcher modes, smoothly restoring original volume when done.
 
 Note: This tab appears only when **Google Gemini** (or a Gemini-compatible Custom provider) is your active provider.
 
@@ -40,6 +46,7 @@ Note: This tab appears only when **Google Gemini** (or a Gemini-compatible Custo
 - **Source Language:** Select your default input language.
 - **Target Language:** Select your primary target translation language.
 - **AI Response Language:** Select the language for general AI responses.
+- **Dictation Language:** Select the language for voice dictation independently of your translation source language.
 - **Smart Swap:** Automatically swaps source and target languages based on detected input.
 
 ### 1.5 Document Reader Tab
@@ -184,11 +191,11 @@ The Live Operator lets the Live Assistant carry out what you ask on your compute
 - **Stopping:** Press **Stop operator action** in the Live Assistant window to cancel the current task.
 - **Settings:** The operator's own instruction can be edited in the Prompt Manager (section **Live**, **Live Operator Instruction**). The **Live Direct Output (No Window)** switch is available in Quick Settings as well.
 
-## 6. Video Analysis & Audio Description
+## 6. Video Analysis, Audio Description & Dialogue Subtitles
 
-> **Note:** The Video Analysis and Audio Description features are strictly powered by the **Google Gemini** provider. Ensure that your active provider in the add-on settings is set to Google Gemini.
+> **Note:** The Video Analysis, Audio Description, and Dialogue Subtitles features are strictly powered by the **Google Gemini** provider. Ensure that your active provider in the add-on settings is set to Google Gemini.
 
-Vision Assistant Pro introduces powerful video processing capabilities designed specifically for blind users. It can analyze both online videos and local screen recordings to provide highly detailed visual descriptions and generate professional Audio Description scripts (SRT).
+Vision Assistant Pro introduces powerful video processing capabilities designed specifically for blind users. It can analyze both online videos and local screen recordings to provide highly detailed visual descriptions, generate spoken dialogue subtitles, and create professional Audio Description scripts (SRT).
 
 ### 6.1 Local Screen Recording (Control + V)
 If you encounter a silent video, an animation, or a tutorial on your screen, you can capture it directly:
@@ -211,7 +218,14 @@ For a more structured experience, the add-on can generate professional Audio Des
 - **How to Use:** To listen to the generated subtitle, simply place the `.srt` file in the same folder as your video file and give it the exact same name. Then, configure your media player (e.g., VLC or PotPlayer) to route the subtitle text directly to your screen reader or TTS engine during playback.
 - **Improved Save Experience:** When saving SRT or MP3 files, the file dialog now opens in the source video's folder by default, whether you opened the video via the file dialog or Shift+V from Explorer.
 
-### 6.4 Synchronized Audio Narration (MP3 Export)
+### 6.4 Dialogue Subtitles Generation (SRT)
+If you just want to follow along with what people are saying without visual scene descriptions, you can generate clean dialogue subtitles in standard SRT format:
+- **Speech Transcription:** The AI focuses purely on what is spoken, capturing conversations and dialogue across the entire video with natural, sentence-by-sentence timing.
+- **Translate Subtitles:** When choosing to generate subtitles, check **Translate subtitles** and select your language to automatically translate foreign dialogue into your preferred language.
+- **Automatic Matching Name:** The save dialog automatically suggests the exact same name and folder as your original video, so media players like VLC or PotPlayer pick up the subtitle track right away when you open the video.
+- **Customizable Instructions:** You can adjust how subtitles are formatted or phrased in the Prompt Manager (under the **Prompts** tab in Settings) in the **Video** section under **Dialogue Subtitles Generation (SRT)**.
+
+### 6.5 Synchronized Audio Narration (MP3 Export)
 Beyond just creating text-based SRT files, the add-on functions as a complete Audio Description production tool by synthesizing the descriptions into speech and mixing them with the video. You can now choose **Gemini Live TTS** as the voice engine, which utilizes the Gemini Live API to generate highly realistic, unlimited voice narration. When generating an MP3 for local video files, you have multiple mixing modes:
 - **Standard AD (Mix Voice):** The narration is overlaid directly on top of the video's audio. You will be prompted if you want to apply **Audio Ducking** (lowering the background volume during descriptions) to ensure the narration is clear.
 - **Extended AD (Pause Audio):** The engine pauses the original video audio during descriptions, ensuring you never miss a single word of the original dialogue or the AI narration. Silence detection now uses the **Silero VAD** neural model (downloaded automatically on first use, just like ffmpeg and eSpeak) for precise gap timing — distinguishing natural dialogue pauses from music and background noise.
@@ -246,20 +260,23 @@ When the Document Reader window is open, you can use the following:
 #### Keyboard Shortcuts
 - **Ctrl + PageDown / Ctrl + PageUp:** Move to the next / previous page.
 - **Down / Up Arrow:** When your cursor reaches the last line of a page, press **Down** to jump to the next page; press **Up** at the top of a page to return to the previous one.
+- **Alt + P:** **Play with Gemini Live** / Pause / Resume real-time streaming audio playback. Turns pages automatically and silently in sync with the audio.
+- **Alt + X:** Stop live audio playback.
 - **Alt + A:** Open a chat dialog to ask questions about the document.
 - **Alt + R:** Force a **Re-scan with AI** using your active provider.
-- **Alt + G:** Generate and save a high-quality audio file (WAV/MP3). *(Hidden if the provider doesn't support TTS).*
+- **Alt + G:** Generate and save an audio file (WAV/MP3). Offers options for Current Page, All Pages, or a custom Page Range (single-page documents save directly). *(Hidden if the provider doesn't support TTS).*
 - **Alt + S / Ctrl + S:** Save the extracted text as a TXT or HTML file.
 
 #### Buttons & Controls
 - **Go to:** Choose any page from the page selector.
 - **View Formatted:** See the whole document combined as formatted text.
 - **Retry Failed Pages:** Retry only the batches that failed due to a temporary server error (e.g., high demand). This button appears automatically when needed.
+- **Play with Gemini Live / Pause / Resume / Stop:** Real-time audiobook streaming playback. If you change your audio output device in Quick Settings or Settings while playing or paused, playback redirects to the new device on the fly.
 - **TTS Voice / TTS Engine:** Pick the voice, and on Gemini, choose between **Standard TTS** and **Gemini Live** streaming.
 - **Previous / Next:** Move between pages (same as the Ctrl+PageUp/Down shortcuts).
 
 ### 8.4 Recent Documents (D)
-Pressing **D** in the Command Layer lists your recently read documents first. Choose one to continue from the page you were on — even if the OCR already finished — or press **Open File...** (`Ctrl + O`) to browse for a file as usual.
+Pressing **D** in the Command Layer lists your recently read documents first. Choose one to continue from the page you were on — even if the OCR already finished — or press **Open File...** (`Ctrl + O`) to browse for a file as usual. You can also press **F2** (or click **Rename**) on any document in the list to give it a custom title.
 
 ## 9. Semantic AI Labeling & UI Explorer
 
@@ -398,12 +415,28 @@ A heartfelt thank you to our community members who support the continuous develo
 *   **Arne Siebert**
 *   **Schalkefan**
 *   **Rainer Brell**
+*   **Martin Kirchner**
+*   **Sylwester**
 *   **[avalai.org](https://avalai.org)**
 
 *If you wish to support the project financially and see your name here, you can find the **Donate** option in the NVDA Tools menu (Vision Assistant submenu) or during the setup process after installation.*
 
 
 ---
+## Changes for 2026.12.03
+
+*   **Dialogue Subtitles Generation (SRT)**: In addition to audio descriptions, you can now generate clean dialogue subtitles in SRT format from any video. The AI transcribes spoken conversations with accurate timestamps without visual scene descriptions, supports optional translation into your chosen language, and saves with the same name as your video so players like VLC load them automatically.
+*   **Live Audio Book Player in Document Reader**: The Document Reader now features real-time streaming audio playback powered by Gemini Live TTS! Press **Alt+P** (`Play with Gemini Live`) to start listening to your book or document page-by-page with near-zero latency. Press **Alt+P** again to Pause or Resume, and **Alt+X** to Stop. Pages advance automatically and silently in sync with the audio, and your exact reading position is saved to history so you can resume anytime. If you switch your audio output device (via Quick Settings `NVDA+Shift+V` or Settings) while playing or paused, playback smoothly redirects to the new device on the fly.
+*   **Live Dictation with Gemini Streaming STT**: Added real-time speech dictation powered by Gemini's native live transcribe model. Supports continuous voice dictation with both **Toggle** and **Push to Talk** modes and configurable shortcut gestures.
+*   **Dedicated Dictation Language in Translation Settings**: You can now configure your dictation language independently in the **Translation Languages** settings tab (or via Quick Settings) without affecting your general translation source language.
+*   **Redesigned Audio Generation with Custom Page Range**: The **Generate Audio** feature (`Alt+G`) in the Document Reader has been completely redesigned! In multi-page documents, you can now choose between generating audio for the **Current Page**, **All Pages**, or specify a custom **Page Range** with smart defaults (automatically pre-filling the current page in "From" and the final page in "To"). For single-page documents, the selection menu is automatically bypassed, taking you straight to the save dialog.
+*   **Rename Entries in History & Recent Documents**: You can now rename any entry in the **History** dialog (`Control+H`) and **Recent Documents** list (`D`)! Press **F2** (or click the new **Rename** button) on any item in the list to give it a custom, meaningful title. Custom titles are stored permanently and preserved even when reopening, re-scanning, or continuing your reading.
+*   **Welcome & Quick Start Onboarding Dialog**: For new users installing the add-on without configured API keys, Vision Assistant Pro now greets you with an accessible **Welcome & Quick Start** dialog on your first launch after restarting NVDA! It introduces the Command Layer Master Key (`NVDA + Shift + V`), summarizes essential capabilities (such as multi-page OCR, video audio description, live voice assistant, and AI operator), and provides direct one-click buttons to automatically generate a free Gemini API key, open Settings, or view Shortcuts Help. It automatically saves its completion status in the configuration so it never interrupts subsequent restarts, completely replacing the old disruptive installation prompt.
+*   **Fixed AI Operator Clicking Accuracy on Scaled Displays**: Resolved an issue where computer control actions could miss their target or click in the wrong position when Windows display scaling was set higher than 100%. Full-screen captures now maintain exact screen proportions across all display scaling settings.
+*   **Screen Capture with Active Screen Curtain via WGC**: Integrated Windows Graphics Capture (WGC) for NVDA 2026.3 and later on Windows 10 and 11. Full screen, active window, and object vision captures now capture screen content cleanly even when NVDA's Screen Curtain is active, without requiring users to disable the curtain.
+*   **Phone Camera (Wi-Fi) Video Source**: Use your smartphone as a wireless camera for Live Assistant and Ambient Observer over local Wi-Fi without installing extra apps. Simply open the displayed link in your phone's browser to stream video live to NVDA, switch between front and rear cameras, and toggle the flashlight directly on your phone.
+*   **Audio Ducking in Ambient Observer**: Added optional background audio ducking for Translator and Screen Watcher modes. Automatically ducks volume across active Windows applications while the model is speaking, smoothly restoring original volume when explanation completes.
+
 ## Changes for 2026.10.15
 
 *   **The Most Requested Fix — Creating a Gemini API Key Is Finally Easy**: Getting an API key on **aistudio.google.com** used to be the hardest step of all. With a screen reader the pages were confusing, and some people simply could not create a key at all. That problem is now solved directly inside the add-on. Press **G** in the Command Layer (or use **Get a Gemini API Key...** in Settings), sign in through your default browser with zero external setup, and your key is created and configured with one confirmation — even if you never had a project before.

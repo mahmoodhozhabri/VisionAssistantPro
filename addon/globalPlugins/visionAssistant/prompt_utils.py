@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import ctypes
 import json
 import logging
 import re
@@ -101,6 +102,100 @@ _HOTKEY_MODIFIER_DISPLAY = {
 _HOTKEY_MODIFIER_DISPLAY_TO_SPEC = {v.lower(): k for k, v in _HOTKEY_MODIFIER_DISPLAY.items()}
 
 
+_KEY_ALIASES = {
+	"grave": "`",
+	"backquote": "`",
+	"tilde": "`",
+	"~": "`",
+	"\u200d": "`",
+	"\u00f7": "`",
+	"esc": "escape",
+	"return": "enter",
+	"spacebar": "space",
+}
+
+_SPECIAL_KEY_VKS = {
+	"`": 0xC0,
+	"~": 0xC0,
+	"grave": 0xC0,
+	"backquote": 0xC0,
+	"tilde": 0xC0,
+	"\u200d": 0xC0,
+	"\u00f7": 0xC0,
+	"-": 0xBD,
+	"_": 0xBD,
+	"minus": 0xBD,
+	"=": 0xBB,
+	"+": 0xBB,
+	"plus": 0xBB,
+	"equals": 0xBB,
+	"[": 0xDB,
+	"{": 0xDB,
+	"leftbracket": 0xDB,
+	"]": 0xDD,
+	"}": 0xDD,
+	"rightbracket": 0xDD,
+	"\\": 0xDC,
+	"|": 0xDC,
+	"backslash": 0xDC,
+	";": 0xBA,
+	":": 0xBA,
+	"semicolon": 0xBA,
+	"'": 0xDE,
+	'"': 0xDE,
+	"quote": 0xDE,
+	"apostrophe": 0xDE,
+	",": 0xBC,
+	"<": 0xBC,
+	"comma": 0xBC,
+	".": 0xBE,
+	">": 0xBE,
+	"period": 0xBE,
+	"dot": 0xBE,
+	"/": 0xBF,
+	"?": 0xBF,
+	"slash": 0xBF,
+	"space": 0x20,
+	"spacebar": 0x20,
+	"tab": 0x09,
+	"escape": 0x1B,
+	"esc": 0x1B,
+	"backspace": 0x08,
+	"enter": 0x0D,
+	"return": 0x0D,
+	"capslock": 0x14,
+	"numlock": 0x90,
+	"scrolllock": 0x91,
+	"printscreen": 0x2C,
+	"pause": 0x13,
+	"insert": 0x2D,
+	"delete": 0x2E,
+	"home": 0x24,
+	"end": 0x23,
+	"pageup": 0x21,
+	"pagedown": 0x22,
+	"up": 0x26,
+	"down": 0x28,
+	"left": 0x25,
+	"right": 0x27,
+	"numpad0": 0x60,
+	"numpad1": 0x61,
+	"numpad2": 0x62,
+	"numpad3": 0x63,
+	"numpad4": 0x64,
+	"numpad5": 0x65,
+	"numpad6": 0x66,
+	"numpad7": 0x67,
+	"numpad8": 0x68,
+	"numpad9": 0x69,
+	"numpadplus": 0x6B,
+	"numpadminus": 0x6D,
+	"numpadstar": 0x6A,
+	"numpaddivide": 0x6F,
+	"numpaddecimal": 0x6E,
+}
+
+
 def _normalize_hotkey(value):
 	if not isinstance(value, str):
 		return ""
@@ -110,8 +205,15 @@ def _normalize_hotkey(value):
 	parts = spec.split("+")
 	if not parts:
 		return ""
-	key = parts[-1]
-	if not re.fullmatch(r"[a-z0-9]|f(?:1[0-2]|[1-9])", key):
+	raw_key = parts[-1]
+	key = _KEY_ALIASES.get(raw_key, raw_key)
+	is_valid = (
+		key in _SPECIAL_KEY_VKS
+		or key in _HOTKEY_MODIFIER_VKS
+		or bool(re.fullmatch(r"[a-z0-9]|f(?:[1-9]|1[0-9]|2[0-4])", key))
+		or len(key) == 1
+	)
+	if not is_valid:
 		return ""
 	modifiers = []
 	for token in parts[:-1]:
@@ -130,9 +232,17 @@ def _format_hotkey_display(hotkey):
 	if not hotkey:
 		return ""
 	parts = hotkey.split("+")
-	key = parts[-1].upper()
+	key = parts[-1]
+	if key in _SPECIAL_KEY_VKS:
+		display_key = key.title() if len(key) > 1 else key
+	elif key.startswith("f") and len(key) > 1:
+		display_key = key.upper()
+	elif len(key) == 1:
+		display_key = key.upper()
+	else:
+		display_key = key.title()
 	display_parts = [_HOTKEY_MODIFIER_DISPLAY.get(token, token.title()) for token in parts[:-1]]
-	return "+".join(display_parts + [key])
+	return "+".join(display_parts + [display_key])
 
 
 _HOTKEY_MODIFIER_VKS = {
@@ -183,10 +293,20 @@ def hotkey_spec_to_vks(value):
 	key = parts[-1]
 	if key in _HOTKEY_MODIFIER_VKS:
 		return (None, [_HOTKEY_MODIFIER_VKS[key]], False)
-	if key.startswith("f") and len(key) > 1:
+	if key in _SPECIAL_KEY_VKS:
+		main_vk = _SPECIAL_KEY_VKS[key]
+	elif key.startswith("f") and len(key) > 1 and key[1:].isdigit():
 		main_vk = 0x6F + int(key[1:])
-	else:
+	elif len(key) == 1 and ("a" <= key <= "z" or "0" <= key <= "9"):
 		main_vk = ord(key.upper())
+	elif len(key) == 1:
+		try:
+			vk = ctypes.windll.user32.VkKeyScanW(ord(key)) & 0xFF
+			main_vk = vk if vk != 0xFF else ord(key.upper())
+		except Exception:
+			main_vk = ord(key.upper())
+	else:
+		return None
 	mods = []
 	needs_nvda = False
 	for token in parts[:-1]:
@@ -197,6 +317,79 @@ def hotkey_spec_to_vks(value):
 			if vk not in mods:
 				mods.append(vk)
 	return (main_vk, mods, needs_nvda)
+
+
+def is_hotkey_held(vks):
+	if not vks:
+		return False
+	main_vk, mods, needs_nvda = vks
+	get = ctypes.windll.user32.GetAsyncKeyState
+	for vk in mods:
+		if not (get(vk) & 0x8000):
+			return False
+	if needs_nvda:
+		if not ((get(0x2D) & 0x8000) or (get(0x14) & 0x8000)):
+			return False
+	if main_vk is None:
+		return True
+	return bool(get(main_vk) & 0x8000)
+
+
+def get_all_gesture_identifiers(key_spec):
+	if not key_spec or not isinstance(key_spec, str):
+		return []
+	spec = normalize_ptt_key(key_spec) or key_spec.strip().lower()
+	if not spec:
+		return []
+	parts = spec.split("+")
+	main_key = parts[-1]
+	mod_prefix = "+".join(parts[:-1]) + "+" if len(parts) > 1 else ""
+
+	names = {main_key}
+	for alias, canon in _KEY_ALIASES.items():
+		if canon == main_key:
+			names.add(alias)
+		elif alias == main_key:
+			names.add(canon)
+
+	if main_key in ("`", "~", "grave", "backquote", "tilde"):
+		names.update(["`", "~", "grave", "backquote", "tilde", "\u200d", "\u00f7"])
+
+	vk = _SPECIAL_KEY_VKS.get(main_key)
+	if not vk:
+		vks_info = hotkey_spec_to_vks(main_key)
+		if vks_info and vks_info[0]:
+			vk = vks_info[0]
+
+	if vk:
+		try:
+			user32 = ctypes.windll.user32
+			user32.MapVirtualKeyExW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+			user32.MapVirtualKeyExW.restype = ctypes.c_uint
+			sc = user32.MapVirtualKeyW(vk, 0)
+			count = user32.GetKeyboardLayoutList(0, None)
+			if count > 0:
+				layouts = (ctypes.c_void_p * count)()
+				user32.GetKeyboardLayoutList(count, layouts)
+				for hkl in layouts:
+					ch = user32.MapVirtualKeyExW(vk, 2, hkl)
+					if 32 < ch < 128:
+						name = chr(ch).lower()
+						if name == "+":
+							name = "plus"
+						names.add(name)
+					buf = ctypes.create_unicode_buffer(64)
+					user32.GetKeyNameTextW((sc << 16), buf, 64)
+					if buf.value:
+						names.add(buf.value.lower())
+		except Exception as e:
+			log.debug(f"Layout query failed for vk {vk}: {e}")
+
+	identifiers = []
+	for n in sorted(names):
+		if n:
+			identifiers.append(f"kb:{mod_prefix}{n}")
+	return identifiers
 
 
 _VALID_FEEDBACK_BEHAVIORS = frozenset(
@@ -408,7 +601,20 @@ def apply_prompt_template(template, replacements):
 
 	if "{image_desc_instruction}" in text:
 		if nvda_config.conf["VisionAssistant"].get("describe_images_ocr", True):
-			lang = nvda_config.conf["VisionAssistant"]["ai_response_language"]
+			rep_dict = dict(replacements) if replacements else {}
+			raw_lang = (
+				rep_dict.get("target_lang")
+				or rep_dict.get("response_lang")
+				or vision_config.get_lang_name("ai_response_language")
+			)
+			lang = str(raw_lang)
+			try:
+				import languageHandler
+				desc = languageHandler.getLanguageDescription(lang)
+				if desc:
+					lang = desc
+			except Exception:
+				pass
 			desc_text = get_prompt_text("ocr_image_desc_instruction")
 			desc_text = desc_text.replace("{response_lang}", lang)
 			text = text.replace("{image_desc_instruction}", desc_text)

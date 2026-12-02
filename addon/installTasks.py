@@ -75,14 +75,29 @@ def _shipped_lib_items():
 		return []
 
 
+def _is_file_healthy(path):
+	try:
+		sz = os.path.getsize(path)
+		if sz == 0:
+			return False
+		with open(path, "rb") as f:
+			head = f.read(min(sz, 64))
+		return not (len(head) > 0 and head == b"\x00" * len(head))
+	except Exception:
+		return False
+
+
 def _has_extra_content(src, dst, max_files=5000):
 	if not os.path.isdir(_long_path(dst)):
 		return True
 	checked = 0
 	try:
 		for root, dirs, files in os.walk(src):
+			dirs[:] = [d for d in dirs if d != "__pycache__"]
 			relative = os.path.relpath(root, src)
 			for name in files:
+				if name.endswith((".pyc", ".pyo")):
+					continue
 				checked += 1
 				if checked > max_files:
 					return False
@@ -117,8 +132,10 @@ def _backup_lib_assets():
 					shipped_items = _shipped_lib_items()
 					shipped_dir = _shipped_lib_dir()
 					copied = False
+					# Shipped code libraries (x64, x86) and cache must NEVER be backed up or restored over fresh installs
+					exclude_items = {"x64", "x86", "google-cloud-sdk", "__pycache__"}
 					for item in os.listdir(old_lib_dir):
-						if item == "google-cloud-sdk":
+						if item.lower() in exclude_items:
 							continue
 						src = os.path.join(old_lib_dir, item)
 						if shipped_dir and item in shipped_items:
@@ -129,7 +146,15 @@ def _backup_lib_assets():
 								continue
 						dst = os.path.join(backup_dir, item)
 						try:
-							_copy_asset(src, dst)
+							if os.path.isdir(src):
+								shutil.copytree(
+									_long_path(src),
+									_long_path(dst),
+									dirs_exist_ok=True,
+									ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
+								)
+							elif _is_file_healthy(src):
+								shutil.copy2(_long_path(src), _long_path(dst))
 							copied = True
 						except Exception as e:
 							log.warning(f"Lib backup failed for {item}: {e}")

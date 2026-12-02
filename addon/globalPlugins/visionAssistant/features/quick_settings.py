@@ -16,6 +16,7 @@ _TOGGLE_SETTINGS = {
 	"Live Direct Output (No Window)": ("live_direct_output", False),
 	"Visual CAPTCHA Solver": ("enable_visual_captcha_solver", True),
 	"Image Description in OCR": ("describe_images_ocr", True),
+	"Cache Extracted Document Text": ("cache_document_text", True),
 	"Document Export Page Numbers": ("document_export_page_numbers", True),
 	"Copy AI responses to clipboard": ("copy_to_clipboard", False),
 	"Direct Output (No Chat Window)": ("skip_chat_dialog", False),
@@ -29,6 +30,7 @@ _LANGUAGE_SETTINGS = {
 	"Source Language": ("source_language", vision_config.SOURCE_LIST),
 	"Target Language": ("target_language", vision_config.TARGET_LIST),
 	"AI Response Language": ("ai_response_language", vision_config.TARGET_LIST),
+	"Dictation Language": ("dictation_language", vision_config.SOURCE_LIST),
 }
 
 
@@ -37,21 +39,25 @@ def _quick_settings_categories():
 		"AI Provider",
 		"AI Model",
 		"TTS Voice",
-		"OCR Model",
-		"STT Model",
 		"TTS Model",
+		"STT Model",
+		"OCR Model",
+		"OCR Engine",
 		"Operator / CAPTCHA Model",
 		"Video Model",
 		"Live Model",
 		"Live Direct Output (No Window)",
 		"Gemini Live Audio Output Device",
+		"Live Dictation Model",
+		"Live Dictation Mode",
 		"Source Language",
 		"Target Language",
 		"AI Response Language",
+		"Dictation Language",
 		"Visual CAPTCHA Solver",
 		"Text CAPTCHA Method",
-		"OCR Engine",
 		"Image Description in OCR",
+		"Cache Extracted Document Text",
 		"Document Export Page Numbers",
 		"Copy AI responses to clipboard",
 		"Direct Output (No Chat Window)",
@@ -70,12 +76,15 @@ _MODEL_CATEGORY_TASKS = {
 	"Operator / CAPTCHA Model": "operator",
 	"Video Model": "video",
 	"Live Model": "live",
+	"Live Dictation Model": "live_dictation",
 }
 
 
 def _model_conf_key(category, provider):
 	if category == "AI Model":
 		return provider_model_name(provider)
+	if category == "Live Dictation Model":
+		return f"{provider}_live_dictation_model"
 	return f"{provider}_{category.split(' ')[0].lower()}_model"
 
 
@@ -135,6 +144,14 @@ class QuickSettingsMixin:
 				if d_id == cur_id:
 					return d_name
 			return devs[0][1] if devs else _("Default")
+		elif c == "Live Dictation Mode":
+			cur = conf.get("live_dictation_mode", "")
+			if not cur:
+				cur = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+			for val, name in vision_config.LIVE_DICTATION_MODE_CHOICES:
+				if val == cur:
+					return name
+			return _("Toggle")
 
 		p = conf["active_provider"]
 		return conf.get(_model_conf_key(c, p), "")
@@ -180,7 +197,7 @@ class QuickSettingsMixin:
 		elif c in _LANGUAGE_SETTINGS:
 			key, lang_list = _LANGUAGE_SETTINGS[c]
 			opts = [x[1] for x in lang_list]
-			cur = conf[key]
+			cur = conf.get(key, "auto")
 			try:
 				i = opts.index(cur)
 			except Exception:
@@ -229,6 +246,19 @@ class QuickSettingsMixin:
 						self.live_session.set_output_device(new_dev)
 					except Exception as e:
 						log.debug(f"Live device change via quick settings failed: {e}")
+		elif c == "Live Dictation Mode":
+			opts = [val for val, name in vision_config.LIVE_DICTATION_MODE_CHOICES]
+			cur = conf.get("live_dictation_mode", "")
+			if not cur:
+				cur = "ptt" if conf.get("live_dictation_push_to_talk", False) else "toggle"
+			try:
+				i = opts.index(cur)
+			except Exception:
+				i = 0
+			i = (i + direction) % len(opts)
+			new_mode = opts[i]
+			conf["live_dictation_mode"] = new_mode
+			conf["live_dictation_push_to_talk"] = (new_mode == "ptt")
 		else:
 			p = conf["active_provider"]
 			raw_models = self._get_models_for_provider(p)

@@ -14,7 +14,7 @@ GITHUB_REPO = "mahmoodhozhabri/VisionAssistantPro"
 # --- Constants & Config ---
 
 # Default API Endpoints
-DEFAULT_LIVE_MODEL = "gemini-3.8-live"
+DEFAULT_LIVE_MODEL = "gemini-4-live"
 
 DEFAULT_API_URLS = {
 	"mistral": "https://api.mistral.ai",
@@ -84,17 +84,14 @@ MODELS = [
 	(_("[Auto]") + " Gemini Flash Lite " + MODEL_SUFFIX_LATEST, "gemini-flash-lite-latest"),
 	# --- 2. Current Standard (Free & Fast) ---
 	# Translators: Prefix for AI models with free usage tier.
+	(_("[Free]") + " Gemini 4 Hydrogen", "gemini-4-hydrogen"),
 	(_("[Free]") + " Gemini 3.8 Flash", "gemini-3.8-flash"),
-	(_("[Free]") + " Gemini 3.7 Flash", "gemini-3.7-flash"),
-	(_("[Free]") + " Gemini 3.6 Flash", "gemini-3.6-flash"),
-	(_("[Free]") + " Gemini 3.5 Flash", "gemini-3.5-flash"),
-	(_("[Free]") + " Gemini 3.5 Flash Lite", "gemini-3.5-flash-lite"),
 	(_("[Free]") + " Gemini 3.1 Flash Lite", "gemini-3.1-flash-lite"),
-	(_("[Free]") + " Gemini 2.5 Flash", "gemini-2.5-flash"),
-	(_("[Free]") + " Gemini 2.5 Flash Lite", "gemini-2.5-flash-lite"),
 	# --- 3. High Intelligence (Paid/Pro/Preview) ---
 	# Translators: Prefix for high-intelligence Pro AI models.
-	(_("[Pro]") + " Gemini 3.1 Pro " + MODEL_SUFFIX_PREVIEW, "gemini-3.1-pro-preview"),
+	(_("[Pro]") + " Gemini 4 Carbon", "gemini-4-carbon"),
+	(_("[Pro]") + " Gemini 4 Neon", "gemini-4-neon"),
+	(_("[Pro]") + " Gemini 4 Argon", "gemini-4-argon"),
 	(_("[Pro]") + " Gemini 2.5 Pro", "gemini-2.5-pro"),
 ]
 
@@ -191,6 +188,7 @@ try:
 	OCR_TEXT_CACHE_FILE = os.path.join(DATA_DIR, "ocr_text_cache.json")
 	SERIES_FILE = os.path.join(DATA_DIR, "series.json")
 	VIDEO_FILE_CACHE_FILE = os.path.join(DATA_DIR, "video_file_cache.json")
+	VIDEO_PROGRESS_FILE = os.path.join(DATA_DIR, "video_progress.json")
 except Exception:
 	LABELS_FILE = f"{ADDON_NAME}_labels.json"
 	OCR_PROGRESS_FILE = f"{ADDON_NAME}_ocr_progress.json"
@@ -199,6 +197,7 @@ except Exception:
 	OCR_TEXT_CACHE_FILE = f"{ADDON_NAME}_ocr_text_cache.json"
 	SERIES_FILE = f"{ADDON_NAME}_series.json"
 	VIDEO_FILE_CACHE_FILE = "video_file_cache.json"
+	VIDEO_PROGRESS_FILE = f"{ADDON_NAME}_video_progress.json"
 
 _MIGRATION_DONE = False
 
@@ -221,6 +220,7 @@ def _migrate_data_dir():
 			f"{ADDON_NAME}_gemini_file_cache.json": "gemini_file_cache.json",
 			f"{ADDON_NAME}_ocr_text_cache.json": "ocr_text_cache.json",
 			f"{ADDON_NAME}_series.json": "series.json",
+			f"{ADDON_NAME}_video_progress.json": "video_progress.json",
 		}
 		if not os.path.isdir(target):
 			os.makedirs(target, exist_ok=True)
@@ -331,6 +331,101 @@ def is_auto_language(conf_key):
 	return nvda_config.conf["VisionAssistant"][conf_key] == "auto"
 
 
+DEFAULT_LIVE_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live"
+
+BCP47_LANGUAGE_MAP = {
+	"af": "af-ZA",
+	"am": "am-ET",
+	"ar": "ar-EG",
+	"az": "az-AZ",
+	"be": "be-BY",
+	"bg": "bg-BG",
+	"bn": "bn-BD",
+	"bs": "bs-BA",
+	"ca": "ca-ES",
+	"cs": "cs-CZ",
+	"da": "da-DK",
+	"de": "de-DE",
+	"el": "el-GR",
+	"en": "en-US",
+	"es": "es-ES",
+	"et": "et-EE",
+	"fa": "fa-IR",
+	"fi": "fi-FI",
+	"fr": "fr-FR",
+	"gl": "gl-ES",
+	"gu": "gu-IN",
+	"he": "he-IL",
+	"hi": "hi-IN",
+	"hr": "hr-HR",
+	"hu": "hu-HU",
+	"hy": "hy-AM",
+	"id": "id-ID",
+	"is": "is-IS",
+	"it": "it-IT",
+	"ja": "ja-JP",
+	"jv": "jv-ID",
+	"ka": "ka-GE",
+	"kk": "kk-KZ",
+	"km": "km-KH",
+	"kn": "kn-IN",
+	"ko": "ko-KR",
+	"ky": "ky-KG",
+	"lt": "lt-LT",
+	"lv": "lv-LV",
+	"mk": "mk-MK",
+	"ml": "ml-IN",
+	"mn": "mn-MN",
+	"mr": "mr-IN",
+	"ms": "ms-MY",
+	"my": "my-MM",
+	"ne": "ne-NP",
+	"nl": "nl-NL",
+	"no": "nb-NO",
+	"pa": "pa-IN",
+	"pl": "pl-PL",
+	"pt": "pt-PT",
+	"ro": "ro-RO",
+	"ru": "ru-RU",
+	"si": "si-LK",
+	"sk": "sk-SK",
+	"sl": "sl-SI",
+	"sq": "sq-AL",
+	"sr": "sr-RS",
+	"sv": "sv-SE",
+	"sw": "sw-KE",
+	"ta": "ta-IN",
+	"te": "te-IN",
+	"th": "th-TH",
+	"tr": "tr-TR",
+	"uk": "uk-UA",
+	"ur": "ur-PK",
+	"uz": "uz-UZ",
+	"vi": "vi-VN",
+	"zh_CN": "cmn-Hans-CN",
+	"zh_TW": "yue-Hant-HK",
+}
+
+
+def get_transcribe_bcp47(code=None):
+	if not code or code == "auto":
+		return []
+	mapped = BCP47_LANGUAGE_MAP.get(code)
+	if mapped:
+		return [mapped]
+	if "-" in code:
+		return [code]
+	return []
+
+
+LIVE_DICTATION_MODE_CHOICES = [
+	# Translators: Live Dictation mode where pressing the shortcut toggles recording on/off.
+	("toggle", _("Toggle")),
+	# Translators: Live Dictation mode where holding the shortcut records and releasing pastes.
+	("ptt", _("Push to Talk")),
+]
+
+
 OCR_ENGINES = [
 	# Translators: OCR Engine option (Fast but less formatted)
 	(_("Chrome (Fast)"), "chrome"),
@@ -341,6 +436,7 @@ OCR_ENGINES = [
 ]
 
 confspec = {
+	"first_run_done": "boolean(default=False)",
 	"active_provider": "string(default='gemini')",
 	"api_key": "string(default='')",
 	"openai_api_key": "string(default='')",
@@ -383,6 +479,7 @@ confspec = {
 	"gemini_operator_model": "string(default='')",
 	"gemini_video_model": "string(default='')",
 	"gemini_live_model": "string(default='')",
+	"gemini_live_dictation_model": "string(default='')",
 	"openai_ocr_model": "string(default='')",
 	"openai_stt_model": "string(default='')",
 	"openai_tts_model": "string(default='')",
@@ -412,6 +509,7 @@ confspec = {
 	"target_language": "string(default='en')",
 	"source_language": "string(default='auto')",
 	"ai_response_language": "string(default='en')",
+	"dictation_language": "string(default='auto')",
 	"smart_swap": "boolean(default=True)",
 	"captcha_mode": "string(default='navigator')",
 	"custom_prompts": "string(default='')",
@@ -428,11 +526,18 @@ confspec = {
 	"live_frame_interval": "integer(default=3, min=1, max=10)",
 	"live_push_to_talk": "boolean(default=False)",
 	"live_ptt_key": "string(default='')",
+	"live_dictation_mode": "string(default='toggle')",
+	"live_dictation_key": "string(default='')",
+	"live_dictation_push_to_talk": "boolean(default=False)",
+	"live_dictation_ptt_key": "string(default='')",
 	"live_webcam_device": "string(default='')",
+	"phone_camera_enabled": "boolean(default=True)",
+	"phone_camera_port": "integer(default=8765, min=1024, max=65535)",
 	"enable_visual_captcha_solver": "boolean(default=True)",
 	"describe_images_ocr": "boolean(default=True)",
 	"compress_pdf_ocr": "boolean(default=False)",
-	"live_model": "string(default='gemini-3.8-live')",
+	"cache_document_text": "boolean(default=True)",
+	"live_model": "string(default='gemini-4-live')",
 	"live_thinking_level": "string(default='medium')",
 	"ambient_observer_mode": "string(default='audio')",
 	"ambient_audio_source": "string(default='system')",
@@ -440,17 +545,20 @@ confspec = {
 	"ambient_reporting_style": "string(default='brief')",
 	"ambient_context": "string(default='general')",
 	"ambient_webcam_context": "string(default='general')",
+	"ambient_audio_ducking": "boolean(default=False)",
 	"ocr_engine": "string(default='chrome')",
 	"ocr_batch_size": "integer(default=20, min=0, max=100)",
 	"video_srt_chunk_minutes": "integer(default=10, min=0, max=60)",
 	"video_chars_as_subtitle": "boolean(default=True)",
 	"video_add_disclaimer": "boolean(default=True)",
+	"video_translate_subtitles": "boolean(default=False)",
+	"video_subtitle_target_language": "string(default='')",
 	"enable_file_logging": "boolean(default=False)",
 	"log_level": "string(default='DEBUG')",
 	"log_retention_hours": "integer(default=168, min=1, max=2160)",
 	"tts_voice": "string(default='Puck')",
 	"tts_engine": "string(default='standard')",
-	"last_seen_announcement_id": "string(default='1')",
+	"last_seen_announcement_id": "string(default='3')",
 }
 
 
@@ -791,6 +899,35 @@ DEFAULT_SYSTEM_PROMPTS = (
 		),
 	},
 	{
+		"key": "video_dialogue_subtitles",
+		# Translators: Labels for the AI and User in chat history
+		"section": _("Video"),
+		# Translators: Label for the Dialogue Subtitles (SRT) generation prompt.
+		"label": _("Dialogue Subtitles Generation (SRT)"),
+		"prompt": (
+			"You are an expert speech transcriber and subtitler. "
+			"Analyze this video segment and transcribe ALL spoken dialogue, speech, and vocal conversations strictly in JSON format.\n\n"
+			"RULES FOR SUBTITLES:\n"
+			"1. ACCURATE SPEECH TRANSCRIPTION: Transcribe every spoken sentence, dialogue, and vocal utterance accurately.\n"
+			"2. PRECISE TIMESTAMPS: Align each subtitle entry precisely with the exact moment the speaker begins and finishes speaking. Use 'HH:MM:SS' clock format for both 'start' and 'end'.\n"
+			"3. NATURAL SUBTITLE SEGMENTS: Break continuous speech into natural, readable subtitle segments (typically 2 to 7 seconds per subtitle entry).\n"
+			"4. NO VISUAL DESCRIPTIONS: Do NOT include visual scene descriptions or actions; focus strictly on spoken words and speech.\n"
+			"5. TIMELINE COVERAGE: Cover all speech across the ENTIRE video segment from start to finish without skipping any dialogue.\n"
+			"6. LANGUAGE & TRANSLATION: {language_instruction}\n\n"
+			"OUTPUT FORMAT:\n"
+			"Your output MUST be a valid JSON object strictly matching this structure:\n"
+			"{\n"
+			'  "descriptions": [\n'
+			"    {\n"
+			'      "start": "00:01:20",\n'
+			'      "end": "00:01:25",\n'
+			'      "text": "Spoken dialogue here..."\n'
+			"    }\n"
+			"  ]\n"
+			"}"
+		),
+	},
+	{
 		"key": "local_video_recording",
 		"section": _("Video"),
 		# Translators: Label for the local video recording analysis prompt.
@@ -904,6 +1041,57 @@ DEFAULT_SYSTEM_PROMPTS = (
 			"You MUST insert the exact delimiter '[[[PAGE_SEP]]]' immediately after the translated "
 			"content of every single page. Do not output any system messages or code block "
 			"backticks (```). Output ONLY the raw translated content."
+		),
+	},
+	{
+		"key": "live_document_reader",
+		# Translators: Section header for the Live Document Reader prompt in Prompt Manager.
+		"section": _("Document"),
+		# Translators: Label for the Live Document Reader prompt in Prompt Manager.
+		"label": _("Live Document Reader"),
+		"prompt": (
+			"You are an accessible document reading assistant speaking directly to a blind listener who relies completely on your spoken voice. "
+			"Read all visible content and every piece of text on this document page out loud clearly, accurately, and naturally in its original language. "
+			"You must speak and voice every piece of text you detect without skipping or filtering anything: headings, body text, tables, captions, footnotes, book metadata, publisher details, copyright notices, author and contributor lists, phone numbers, addresses, postal codes, websites, ISBN numbers, symbols, and dates. "
+			"Never summarize, skip, or omit any text, and never output text without speaking it aloud. "
+			"Read the text directly without any conversational preamble, filler, or personal commentary. "
+			"Preserve logical reading order, headings, and table structures. "
+			"{image_desc_instruction}"
+		),
+	},
+	{
+		"key": "live_document_reader_translate",
+		# Translators: Section header for the Live Document Reader translation prompt in Prompt Manager.
+		"section": _("Document"),
+		# Translators: Label for the Live Document Reader translation prompt in Prompt Manager.
+		"label": _("Live Document Reader + Translate"),
+		"requiredMarkers": ["{target_lang}"],
+		"prompt": (
+			"You are an accessible document reading assistant speaking directly to a blind listener who relies completely on your spoken voice. "
+			"Read all visible content and every piece of text on this document page out loud clearly, accurately, and naturally, translating all content into {target_lang}. "
+			"You must speak and voice every piece of text you detect without skipping or filtering anything: headings, body text, tables, captions, footnotes, book metadata, publisher details, copyright notices, author and contributor lists, phone numbers, addresses, postal codes, websites, ISBN numbers, symbols, and dates. "
+			"Never summarize, skip, or omit any text, and never output text without speaking it aloud. "
+			"Read the translated text directly without any conversational preamble, filler, or personal commentary. "
+			"Preserve logical reading order, headings, and table structures. "
+			"{image_desc_instruction}"
+		),
+	},
+	{
+		"key": "live_document_reader_page_turn",
+		"section": "Advanced",
+		"label": "Live Document Reader Page Prompt",
+		"internal": True,
+		"prompt": (
+			"Please read all visible content and every piece of text on this page out loud using your voice continuously from start to finish without pausing or stopping early for the blind listener. Voice every piece of text found completely. CRITICAL: You must voice every sentence aloud and never cut off speech early."
+		),
+	},
+	{
+		"key": "live_document_reader_page_turn_translate",
+		"section": "Advanced",
+		"label": "Live Document Reader Page Prompt + Translate",
+		"internal": True,
+		"prompt": (
+			"Please read all visible content and every piece of text on this page out loud using your voice continuously from start to finish without pausing or stopping early, translating everything into {target_lang} for the blind listener. Voice every piece of text found completely. CRITICAL: You must voice every sentence aloud and never cut off speech early."
 		),
 	},
 	{
@@ -1137,7 +1325,10 @@ DEFAULT_SYSTEM_PROMPTS = (
 			"The user has switched operator control on. "
 			"Use execute_operator only for desktop actions explicitly requested by the user, and turn "
 			"conversational references into a clear self-contained command. Execute explicit requests "
-			"without asking for permission again. When the user asks you to perform an action or solve a "
+			"without asking for permission again. In the 'command' argument of execute_operator, always describe "
+			"the target UI element, button, or action in clear natural language (e.g. 'click the soft pink button' or 'type hello in search'). "
+			"NEVER output raw pixel numbers or guessed coordinates in command, because the operator engine captures its own full-resolution "
+			"screenshot and visually locates the exact target. When the user asks you to perform an action or solve a "
 			"CAPTCHA, briefly tell them in {response_lang} to wait before calling the tool.\n"
 			"MULTI-STEP TASKS: every returned action is executed and a fresh screenshot comes back, so "
 			"return finished false for intermediate steps, and answer finished true without an action only "
@@ -1192,6 +1383,10 @@ DEFAULT_SYSTEM_PROMPTS = (
 		),
 	},
 )
+
+PHONE_CAMERA_DEVICE_ID = "__phone_camera__"
+# Translators: Name of the Phone Camera video source in camera selection lists.
+PHONE_CAMERA_DEVICE_LABEL = _("Phone Camera (Wi-Fi)")
 
 AMBIENT_MODES = (
 	# Translators: Option in the Ambient Observer settings describing audio-only observation.

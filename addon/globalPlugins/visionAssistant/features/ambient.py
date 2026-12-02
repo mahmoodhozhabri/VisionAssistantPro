@@ -106,7 +106,7 @@ class BITMAPINFOHEADER(ctypes.Structure):
 class BITMAPINFO(ctypes.Structure):
 	_fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", ctypes.c_uint32 * 3)]
 
-TRANSLATE_MODEL = "gemini-3.5-live-translate-preview"
+TRANSLATE_MODEL = "gemini-4-live-translate"
 
 
 class AmbientObserver:
@@ -231,6 +231,7 @@ class AmbientObserver:
 			push_to_talk=False,
 			context=context_text,
 			resume_handle=self._resume_handle,
+			audio_ducking=bool(conf.get("ambient_audio_ducking", False)),
 			**session_prompt_kwargs,
 		)
 		if not self.session.start():

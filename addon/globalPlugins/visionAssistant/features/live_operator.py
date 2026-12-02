@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 LIVE_OPERATOR_TOOLS = [{"functionDeclarations": [
 	{
 		"name": "execute_operator",
-		"description": "Carry out the user's explicit desktop request when operator control is enabled.",
+		"description": "Carry out the user's explicit desktop request when operator control is enabled. In 'command', describe the user's intended action and target UI element in natural language (e.g. 'click the soft pink button'). Never pass raw coordinates or numbers.",
 		"parameters": {"type": "OBJECT", "properties": {"command": {"type": "STRING"}}, "required": ["command"]},
 	},
 	{
@@ -602,10 +602,15 @@ class LiveOperatorMixin:
 				for step in range(10):
 					snapshot = self._lo_gui(job, lambda: self._lo_capture(job))
 					app_name = self._lo_gui(job, self._lo_app_name)
+					cmd = job.call["args"]["command"]
+					if re.match(r"^(?:click|tap|press)?\s*\d+[\s,]+\d+\.?$", cmd.strip(), re.IGNORECASE):
+						last_speech = getattr(job.session, "_last_user_speech", "")
+						if last_speech:
+							cmd = f"{last_speech} ({cmd})"
 					prompt = apply_prompt_template(
 						get_prompt_text("ai_operator_system"),
 						[
-							("user_command", job.call["args"]["command"]),
+							("user_command", cmd),
 							("response_lang", vision_config.get_lang_name("ai_response_language")),
 							("app_name", app_name),
 						],

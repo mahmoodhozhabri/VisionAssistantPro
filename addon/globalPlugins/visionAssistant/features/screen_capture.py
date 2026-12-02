@@ -23,6 +23,52 @@ log = logging.getLogger(__name__)
 addonHandler.initTranslation()
 
 
+def _do_wgc_capture(x, y, w, h):
+	try:
+		from contentRecog import RecogImageInfo
+		from contentRecog.recogUi import _captureImage, _shouldUseWgcCapture
+		from PIL import Image
+
+		if not _shouldUseWgcCapture():
+			return None
+
+		img_info = RecogImageInfo(x, y, w, h, 1)
+		pixels = _captureImage(img_info)
+		if not pixels:
+			return None
+
+		buf = bytes(pixels)
+		return Image.frombuffer("RGBA", (img_info.recogWidth, img_info.recogHeight), buf, "raw", "BGRA", 0, 1)
+	except Exception as e:
+		log.debug(f"WGC capture unavailable or skipped: {e}")
+		return None
+
+
+def _capture_region_wgc(x, y, w, h):
+	try:
+		if wx.IsMainThread():
+			return _do_wgc_capture(x, y, w, h)
+
+		res = [None]
+		evt = threading.Event()
+
+		def _run():
+			try:
+				res[0] = _do_wgc_capture(x, y, w, h)
+			except Exception as e:
+				log.debug(f"WGC capture on main thread failed: {e}")
+			finally:
+				evt.set()
+
+		core.callLater(0, _run)
+		if not evt.wait(timeout=2.0):
+			log.debug("WGC capture dispatch to main thread timed out")
+		return res[0]
+	except Exception as e:
+		log.debug(f"WGC capture dispatch failed: {e}")
+		return None
+
+
 class ScreenCaptureMixin:
 	def _getClipboardImageFile(self):
 		path = None
@@ -57,6 +103,20 @@ class ScreenCaptureMixin:
 			x, y, w, h = obj.location
 			if w < 1 or h < 1:
 				return None, 0, 0, ""
+
+			wgc_img = _capture_region_wgc(x, y, w, h)
+			if wgc_img:
+				s = io.BytesIO()
+				wgc_img.convert("RGB").save(s, format="JPEG", quality=90)
+				m = "image/jpeg"
+				return base64.b64encode(s.getvalue()).decode("utf-8"), w, h, m
+
+			try:
+				if bool(ctypes.windll.nvdaHelperLocal.isScreenFullyBlack()):
+					return None, 0, 0, ""
+			except Exception:
+				pass
+
 			bmp = wx.Bitmap(w, h)
 			wx.MemoryDC(bmp).Blit(0, 0, w, h, wx.ScreenDC(), x, y)
 			s = io.BytesIO()
@@ -71,45 +131,51 @@ class ScreenCaptureMixin:
 
 	def _capture_fullscreen(self, quality=90, max_width=None):
 		try:
-			hwnd = ctypes.windll.user32.GetForegroundWindow()
-			dpi = 96
-			if hwnd:
-				try:
-					dpi = int(ctypes.windll.user32.GetDpiForWindow(hwnd))
-				except Exception:
-					dpi = 96
-			if dpi <= 0:
-				dpi = 96
-			scale = dpi / 96.0
+			w, h = wx.GetDisplaySize()
+			wgc_img = _capture_region_wgc(0, 0, w, h)
+			if wgc_img:
+				if max_width and w > max_width:
+					out_h = max(1, int(round(h * (max_width / float(w)))))
+					try:
+						from PIL import Image
+						resample = getattr(Image, "Resampling", Image).LANCZOS
+					except Exception:
+						resample = 1
+					wgc_img = wgc_img.resize((max_width, out_h), resample)
+					w, h = max_width, out_h
+				s = io.BytesIO()
+				wgc_img.convert("RGB").save(s, format="JPEG", quality=quality)
+				m = "image/jpeg"
+				return base64.b64encode(s.getvalue()).decode("utf-8"), w, h, m
 
-			w_logical, h_logical = wx.GetDisplaySize()
-			w_physical = int(round(w_logical * scale))
-			h_physical = int(round(h_logical * scale))
+			try:
+				if bool(ctypes.windll.nvdaHelperLocal.isScreenFullyBlack()):
+					return None, 0, 0, ""
+			except Exception:
+				pass
 
-			bmp = wx.Bitmap(w_physical, h_physical)
+			bmp = wx.Bitmap(w, h)
 			screen = wx.ScreenDC()
 			memory = wx.MemoryDC()
 			memory.SelectObject(bmp)
 			try:
-				memory.Blit(0, 0, w_physical, h_physical, screen, 0, 0)
+				memory.Blit(0, 0, w, h, screen, 0, 0)
 			finally:
 				memory.SelectObject(wx.NullBitmap)
 
 			image = bmp.ConvertToImage()
-			if scale != 1.0:
-				image = image.Scale(w_logical, h_logical, wx.IMAGE_QUALITY_HIGH)
-			if max_width and w_logical > max_width:
-				out_h = max(1, int(round(h_logical * (max_width / float(w_logical)))))
+			if max_width and w > max_width:
+				out_h = max(1, int(round(h * (max_width / float(w)))))
 				image = image.Scale(max_width, out_h, wx.IMAGE_QUALITY_HIGH)
-				w_logical, h_logical = max_width, out_h
+				w, h = max_width, out_h
 
 			s = io.BytesIO()
 			image.SetOption("quality", quality)
 			image.SaveFile(s, wx.BITMAP_TYPE_JPEG)
 			m = "image/jpeg"
-			return base64.b64encode(s.getvalue()).decode("utf-8"), w_logical, h_logical, m
+			return base64.b64encode(s.getvalue()).decode("utf-8"), w, h, m
 		except Exception as e:
-			log.error(f"DPI-aware capture failed: {e}", exc_info=True)
+			log.error(f"Screen capture failed: {e}", exc_info=True)
 			return None, 0, 0, ""
 
 	def _capture_foreground(self, quality=85, max_width=1600):
@@ -120,6 +186,29 @@ class ScreenCaptureMixin:
 			x, y, w, h = obj.location
 			if w < 1 or h < 1:
 				return None, 0, 0, 0, 0, ""
+
+			wgc_img = _capture_region_wgc(x, y, w, h)
+			if wgc_img:
+				if max_width and w > max_width:
+					out_h = max(1, int(round(h * (max_width / float(w)))))
+					try:
+						from PIL import Image
+						resample = getattr(Image, "Resampling", Image).LANCZOS
+					except Exception:
+						resample = 1
+					wgc_img = wgc_img.resize((max_width, out_h), resample)
+					w, h = max_width, out_h
+				s = io.BytesIO()
+				wgc_img.convert("RGB").save(s, format="JPEG", quality=quality)
+				m = "image/jpeg"
+				return base64.b64encode(s.getvalue()).decode("utf-8"), x, y, w, h, m
+
+			try:
+				if bool(ctypes.windll.nvdaHelperLocal.isScreenFullyBlack()):
+					return None, 0, 0, 0, 0, ""
+			except Exception:
+				pass
+
 			bmp = wx.Bitmap(w, h)
 			wx.MemoryDC(bmp).Blit(0, 0, w, h, wx.ScreenDC(), x, y)
 			img = bmp.ConvertToImage()

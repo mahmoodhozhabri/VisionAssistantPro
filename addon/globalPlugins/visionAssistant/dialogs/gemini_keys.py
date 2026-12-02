@@ -330,12 +330,9 @@ class GeminiKeysDialog(wx.Dialog):
 			label += " - " + state
 		keys = self._state.get("key_map_list", {}).get(project_id, [])
 		count = len(keys)
-		if count == 1:
-			# Translators: Suffix added to a project in the list when it has exactly 1 saved API key.
-			label += " - " + _("1 key")
-		elif count > 1:
-			# Translators: Suffix added to a project in the list when it has multiple saved API keys, {count} is the key count.
-			label += " - " + _("{count} keys").format(count=count)
+		if count > 0:
+			# Translators: Suffix added to a project in the list showing the number of saved API keys. {count} is the key count.
+			label += " - " + ngettext("{count} key", "{count} keys", count).format(count=count)
 		else:
 			# Translators: Suffix added to a project in the list when it has no saved API keys.
 			label += " - " + _("no keys")
