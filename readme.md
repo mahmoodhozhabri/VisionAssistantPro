@@ -1,6 +1,6 @@
 # Vision Assistant Pro Documentation
 
-<!-- DOWNLOAD_COUNT_START --> Total Downloads: 89,910 <!-- DOWNLOAD_COUNT_END -->
+<!-- DOWNLOAD_COUNT_START --> Total Downloads: 90,160 <!-- DOWNLOAD_COUNT_END -->
 
 **Vision Assistant Pro** is an advanced, multi-modal AI assistant for NVDA. It leverages world-class AI engines to provide intelligent screen reading, translation, voice dictation, and document analysis.
 
