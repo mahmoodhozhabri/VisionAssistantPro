@@ -91,7 +91,15 @@ class ChatDialog(wx.Dialog):
 		sizer.Add(input_sizer, 0, wx.EXPAND | wx.ALL, 10)
 		self.SetSizer(sizer)
 		self.Bind(wx.EVT_CLOSE, self.on_close)
+		self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
 		threading.Thread(target=self.init_upload, daemon=True).start()
+
+	def _on_char_hook(self, event):
+		# There is no Cancel button, so wx does not map Escape to closing.
+		if event.GetKeyCode() == wx.WXK_ESCAPE:
+			self.Close()
+			return
+		event.Skip()
 
 	def on_close(self, event):
 		if getattr(self, "mistral_file_id", None):
@@ -734,9 +742,17 @@ class DocumentViewerDialog(wx.Dialog):
 			self.cmb_pages.SetSelection(self._start_at - self.start_page)
 
 		self.Bind(wx.EVT_CLOSE, self.on_close)
+		self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
 
 		self.update_view()
 		self.txt_content.SetFocus()
+
+	def _on_char_hook(self, event):
+		# The Close button uses wx.ID_CLOSE, so wx does not map Escape to it.
+		if event.GetKeyCode() == wx.WXK_ESCAPE:
+			self.Close()
+			return
+		event.Skip()
 
 	def on_close(self, event):
 		self._stop_live_playback(ui_update=False)

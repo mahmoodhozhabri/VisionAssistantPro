@@ -259,6 +259,12 @@ class QuickSettingsMixin:
 			new_mode = opts[i]
 			conf["live_dictation_mode"] = new_mode
 			conf["live_dictation_push_to_talk"] = (new_mode == "ptt")
+			# Re-create the toggle script or start the push-to-talk monitor now,
+			# otherwise the dictation key stays dead until NVDA restarts.
+			try:
+				self._refresh_live_dictation_gesture()
+			except Exception as e:
+				log.warning(f"Failed to refresh live dictation gesture: {e}")
 		else:
 			p = conf["active_provider"]
 			raw_models = self._get_models_for_provider(p)

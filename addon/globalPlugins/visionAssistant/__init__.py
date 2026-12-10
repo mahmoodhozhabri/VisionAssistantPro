@@ -820,7 +820,7 @@ class GlobalPlugin(
 
 	def _open_history_dialog(self):
 		dlg = getattr(self, "_history_dlg", None)
-		if dlg:
+		if dlg and dlg.IsShown():
 			try:
 				dlg.Raise()
 				dlg.SetFocus()

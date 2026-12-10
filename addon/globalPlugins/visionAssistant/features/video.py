@@ -1712,7 +1712,21 @@ class VideoMixin:
 				except Exception as e:
 					log.warning(f"Failed to calculate window dimensions: {e}")
 
-			cmd = [ffmpeg_path, "-f", "gdigrab", "-framerate", "15", "-i", "desktop"]
+			# Keep ffmpeg quiet: its output is not read while recording, and a full
+			# pipe would block ffmpeg and stop it grabbing frames.
+			cmd = [
+				ffmpeg_path,
+				"-hide_banner",
+				"-loglevel",
+				"error",
+				"-nostats",
+				"-f",
+				"gdigrab",
+				"-framerate",
+				"15",
+				"-i",
+				"desktop",
+			]
 			cmd.extend(
 				[
 					"-vf",
@@ -1738,8 +1752,8 @@ class VideoMixin:
 
 			self.recording_process = subprocess.Popen(
 				cmd,
-				stdout=subprocess.PIPE,
-				stderr=subprocess.PIPE,
+				stdout=subprocess.DEVNULL,
+				stderr=subprocess.DEVNULL,
 				stdin=subprocess.PIPE,
 				startupinfo=startupinfo,
 				creationflags=creationflags,
