@@ -158,10 +158,19 @@ class OpenAIHandler:
 					res = json.loads(r.read().decode("utf-8"))
 					if isinstance(res, dict):
 						if "choices" in res and res["choices"]:
-							content = res["choices"][0]["message"]["content"]
+							message = res["choices"][0].get("message") or {}
+							content = message.get("content")
 							if content:
-								content = strip_thinking_tags(content)
-							return content
+								return strip_thinking_tags(content)
+							# A null reply (a refusal or a tool call) would leave the user in silence.
+							refusal = message.get("refusal")
+							if refusal:
+								return f"ERROR: {refusal}"
+							finish = res["choices"][0].get("finish_reason") or "unknown"
+							# Translators: Error when the AI sends an empty reply. {reason} is the finish reason the server gave.
+							return "ERROR: " + _("The model returned an empty reply (finish reason: {reason}).").format(
+								reason=finish,
+							)
 						elif "error" in res:
 							err_val = res["error"]
 							err_msg = err_val.get("message") if isinstance(err_val, dict) else str(err_val)

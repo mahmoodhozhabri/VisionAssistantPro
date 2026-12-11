@@ -227,12 +227,27 @@ def _is_failed_ocr_page(text):
 TEXT_EXTENSIONS = (".txt", ".html", ".htm")
 
 
+def _system_ansi_encoding():
+	try:
+		return f"cp{ctypes.windll.kernel32.GetACP()}"
+	except Exception:
+		return None
+
+
 def _decode_text_file(raw):
 	if raw.startswith(b"\xef\xbb\xbf"):
 		return raw.decode("utf-8-sig")
 	if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
 		return raw.decode("utf-16")
-	for enc in ("utf-8", "cp1256", "windows-1252", "latin-1"):
+	# Single-byte code pages accept almost any byte, so the first one tried
+	# wins. Try the system's own ANSI code page before the fixed fallbacks, so
+	# a Western file is not read as Arabic on a Western system and vice versa.
+	encodings = ["utf-8"]
+	ansi = _system_ansi_encoding()
+	if ansi:
+		encodings.append(ansi)
+	encodings.extend(("cp1256", "windows-1252", "latin-1"))
+	for enc in encodings:
 		try:
 			return raw.decode(enc)
 		except (UnicodeDecodeError, LookupError):
