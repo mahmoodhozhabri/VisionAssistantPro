@@ -1612,7 +1612,10 @@ class DocumentViewerDialog(wx.Dialog):
 		# Translators: Button in the document reader to pause live AI reading.
 		self.btn_live_play.SetLabel(_("Pause (Alt+P)"))
 		self.btn_live_stop.Enable()
-		self._live_stop_event.clear()
+		# Each playback gets its own stop event. Clearing the shared one would
+		# wake up a reader thread that is still finishing the previous playback.
+		stop_event = threading.Event()
+		self._live_stop_event = stop_event
 		self._live_pause_event.set()
 
 		with self._live_player_lock:
@@ -1621,7 +1624,7 @@ class DocumentViewerDialog(wx.Dialog):
 			self._live_player = self._create_live_player(self._current_live_device)
 
 		self._live_thread = threading.Thread(
-			target=self._live_read_loop, args=(voice, self.current_page), daemon=True
+			target=self._live_read_loop, args=(voice, self.current_page, stop_event), daemon=True
 		)
 		self._live_thread.start()
 
@@ -1712,7 +1715,7 @@ class DocumentViewerDialog(wx.Dialog):
 			self.btn_live_play.SetLabel(_("Play with Gemini Live (Alt+P)"))
 			self.btn_live_stop.Disable()
 
-	def _live_read_loop(self, voice, start_page):
+	def _live_read_loop(self, voice, start_page, stop_event):
 		tts = GeminiLiveTTS(voice=voice)
 		self._live_tts = tts
 		cur_p = start_page
@@ -1720,28 +1723,28 @@ class DocumentViewerDialog(wx.Dialog):
 
 		while (
 			cur_p <= self.end_page
-			and not self._live_stop_event.is_set()
+			and not stop_event.is_set()
 			and not getattr(self, "abort", False)
 		):
 			while not self._live_pause_event.is_set():
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					break
 				time.sleep(0.05)
-			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+			if stop_event.is_set() or getattr(self, "abort", False):
 				break
 
 			wait_ocr = 0
 			if cur_p not in self.page_cache and self._is_ocr_active():
 				log.debug(f"Live reader: waiting for OCR on page {cur_p + 1}")
 			while cur_p not in self.page_cache and wait_ocr < 600:
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					break
 				if not self._is_ocr_active():
 					break
 				time.sleep(0.1)
 				wait_ocr += 1
 
-			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+			if stop_event.is_set() or getattr(self, "abort", False):
 				break
 
 			raw_content = self.page_cache.get(cur_p, "")
@@ -1751,7 +1754,7 @@ class DocumentViewerDialog(wx.Dialog):
 				log.debug(f"Live reader: skipping empty or failed page {cur_p + 1}")
 				cur_p += 1
 				if cur_p <= self.end_page:
-					wx.CallAfter(self._advance_live_page, cur_p)
+					wx.CallAfter(self._advance_live_page, cur_p, stop_event)
 				continue
 
 			log.debug(f"Live reader: streaming page {cur_p + 1}/{self.end_page + 1} ({len(page_text)} chars)")
@@ -1762,7 +1765,7 @@ class DocumentViewerDialog(wx.Dialog):
 				self._live_play_until = time.time()
 
 			def on_chunk(chunk_data):
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					return
 				with self._live_player_lock:
 					if gen_id != self._live_page_gen:
@@ -1792,9 +1795,9 @@ class DocumentViewerDialog(wx.Dialog):
 						log.debug(f"Live player feed error: {feed_err}")
 					return
 
-				def on_done(*args, **kwargs):
+				def on_done(*args, _gen=gen_id, **kwargs):
 					with self._live_player_lock:
-						if gen_id == self._live_page_gen and self._live_chunks_pending > 0:
+						if _gen == self._live_page_gen and self._live_chunks_pending > 0:
 							self._live_chunks_pending -= 1
 
 				with self._live_player_lock:
@@ -1819,24 +1822,24 @@ class DocumentViewerDialog(wx.Dialog):
 					log.debug(f"Live player feed error: {feed_err}")
 
 			def abort_check():
-				return self._live_stop_event.is_set() or getattr(self, "abort", False)
+				return stop_event.is_set() or getattr(self, "abort", False)
 
 			try:
 				tts.stream(page_text, on_audio_chunk=on_chunk, abort_checker=abort_check)
 			except Exception as e:
 				log.warning(f"Live TTS stream exception on page {cur_p + 1}: {e}")
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					break
 
 			log.debug(f"Live reader: TTS stream completed for page {cur_p + 1}, waiting for audio playback to finish")
 			while True:
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					break
 				while not self._live_pause_event.is_set():
-					if self._live_stop_event.is_set() or getattr(self, "abort", False):
+					if stop_event.is_set() or getattr(self, "abort", False):
 						break
 					time.sleep(0.05)
-				if self._live_stop_event.is_set() or getattr(self, "abort", False):
+				if stop_event.is_set() or getattr(self, "abort", False):
 					break
 
 				with self._live_player_lock:
@@ -1855,22 +1858,24 @@ class DocumentViewerDialog(wx.Dialog):
 						break
 				time.sleep(0.05)
 
-			if self._live_stop_event.is_set() or getattr(self, "abort", False):
+			if stop_event.is_set() or getattr(self, "abort", False):
 				break
 
 			log.debug(f"Live reader: page {cur_p + 1} playback finished")
 			cur_p += 1
 			if cur_p <= self.end_page:
 				log.debug(f"Live reader: advancing to page {cur_p + 1}/{self.end_page + 1}")
-				wx.CallAfter(self._advance_live_page, cur_p)
+				wx.CallAfter(self._advance_live_page, cur_p, stop_event)
 			else:
 				log.debug("Live reader: reached end of document")
 				break
 
-		wx.CallAfter(self._on_live_finished)
+		wx.CallAfter(self._on_live_finished, stop_event)
 
-	def _advance_live_page(self, next_page):
+	def _advance_live_page(self, next_page, stop_event=None):
 		if getattr(self, "abort", False):
+			return
+		if stop_event is not None and stop_event.is_set():
 			return
 		self._auto_advancing = True
 		try:
@@ -1879,8 +1884,11 @@ class DocumentViewerDialog(wx.Dialog):
 		finally:
 			self._auto_advancing = False
 
-	def _on_live_finished(self):
+	def _on_live_finished(self, stop_event=None):
 		if getattr(self, "abort", False):
+			return
+		# A reader thread from an earlier playback must not stop the current one.
+		if stop_event is not None and stop_event is not self._live_stop_event:
 			return
 		if self._live_state != self.LIVE_STATE_IDLE:
 			self._stop_live_playback()

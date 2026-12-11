@@ -1382,6 +1382,15 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 		val = self.apiKeyCtrl_visible.Value if self.showApiCheck.IsChecked() else self.apiKeyCtrl_hidden.Value
 		k_key = provider_key_name(p_name)
+		# Fetching needs these values in the config, but Cancel must undo them.
+		self._remember_conf_values(
+			k_key,
+			"active_provider",
+			"custom_api_url",
+			"custom_api_type",
+			"use_advanced_endpoints",
+			"custom_models_url",
+		)
 		nvda_config.conf["VisionAssistant"][k_key] = val.strip()
 		nvda_config.conf["VisionAssistant"]["active_provider"] = p_name
 
@@ -1920,11 +1929,27 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				return False
 		return True
 
+	def _remember_conf_values(self, *keys):
+		backup = self.__dict__.setdefault("_conf_backup", {})
+		conf = nvda_config.conf["VisionAssistant"]
+		for key in keys:
+			if key not in backup:
+				backup[key] = conf.get(key)
+
 	def onDiscard(self):
 		self._stop_ptt_capture()
+		backup = self.__dict__.pop("_conf_backup", None) or {}
+		conf = nvda_config.conf["VisionAssistant"]
+		for key, value in backup.items():
+			try:
+				if value is not None:
+					conf[key] = value
+			except Exception as e:
+				log.debug(f"Restoring setting {key} on cancel failed: {e}")
 
 	def onSave(self):
 		self._stop_ptt_capture()
+		self.__dict__.pop("_conf_backup", None)
 		try:
 			vision_config.register_config_spec()
 		except Exception as e:

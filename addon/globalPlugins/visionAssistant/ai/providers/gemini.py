@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import time
+import threading
 import hashlib
 import base64
 from urllib import request, error
@@ -311,32 +312,61 @@ class GeminiHandler:
 
 		return model
 
+	# The ban list is changed from worker threads but NVDA's config may only be
+	# written on the main thread. Every change is made under one lock on the
+	# newest copy (the one still waiting to be written, if any), so two changes
+	# made before the main thread runs can no longer overwrite each other.
+	_banned_lock = threading.Lock()
+	_banned_pending = None
+	_banned_flush_scheduled = False
+
+	@staticmethod
+	def _update_banned(change):
+		cls = GeminiHandler
+		with cls._banned_lock:
+			if cls._banned_pending is not None:
+				banned = dict(cls._banned_pending)
+			else:
+				try:
+					banned = json.loads(nvda_config.conf["VisionAssistant"].get("banned_gemini_keys", "{}"))
+				except Exception:
+					banned = {}
+				if not isinstance(banned, dict):
+					banned = {}
+			result, changed = change(banned)
+			if changed:
+				cls._banned_pending = banned
+				if not cls._banned_flush_scheduled:
+					cls._banned_flush_scheduled = True
+					core.callLater(0, cls._flush_banned)
+			return result
+
+	@staticmethod
+	def _flush_banned():
+		cls = GeminiHandler
+		with cls._banned_lock:
+			banned = cls._banned_pending
+			cls._banned_pending = None
+			cls._banned_flush_scheduled = False
+		if banned is not None:
+			nvda_config.conf["VisionAssistant"]["banned_gemini_keys"] = json.dumps(banned)
+
 	@staticmethod
 	def _is_key_banned(key, model=None, task=None):
-		banned_str = nvda_config.conf["VisionAssistant"].get("banned_gemini_keys", "{}")
-		try:
-			banned = json.loads(banned_str)
-		except Exception:
-			banned = {}
-
 		if model is None:
 			model = GeminiHandler._get_current_model_for_ban(task=task)
 		key_model = f"{key}::{model}"
 
-		ban_time = banned.get(key_model)
-		if not ban_time:
-			return False
+		def check(banned):
+			ban_time = banned.get(key_model)
+			if not ban_time:
+				return False, False
+			if time.time() < ban_time:
+				return True, False
+			del banned[key_model]
+			return False, True
 
-		if time.time() < ban_time:
-			return True
-
-		del banned[key_model]
-
-		def update_config(b_str):
-			nvda_config.conf["VisionAssistant"]["banned_gemini_keys"] = b_str
-
-		core.callLater(0, update_config, json.dumps(banned))
-		return False
+		return GeminiHandler._update_banned(check)
 
 	@staticmethod
 	def _ban_key(key, minutes=None, model=None, task=None):
@@ -345,12 +375,6 @@ class GeminiHandler:
 				minutes = None
 			else:
 				return
-
-		banned_str = nvda_config.conf["VisionAssistant"].get("banned_gemini_keys", "{}")
-		try:
-			banned = json.loads(banned_str)
-		except Exception:
-			banned = {}
 
 		now = time.time()
 		if minutes is not None:
@@ -365,12 +389,11 @@ class GeminiHandler:
 			model = GeminiHandler._get_current_model_for_ban(task=task)
 		key_model = f"{key}::{model}"
 
-		banned[key_model] = reset_ts
+		def ban(banned):
+			banned[key_model] = reset_ts
+			return None, True
 
-		def update_config(b_str):
-			nvda_config.conf["VisionAssistant"]["banned_gemini_keys"] = b_str
-
-		core.callLater(0, update_config, json.dumps(banned))
+		GeminiHandler._update_banned(ban)
 
 	@staticmethod
 	def _get_api_keys(task=None):

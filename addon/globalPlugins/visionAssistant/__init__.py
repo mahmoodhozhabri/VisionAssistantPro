@@ -580,6 +580,10 @@ class GlobalPlugin(
 		if self.ambient_observer:
 			wx.CallLater(100, self._stop_ambient_observer)
 			return
+		# The webcam observer runs as a Live session, not as ambient_observer.
+		if getattr(self, "live_session", None) and getattr(self, "_webcam_observer", False):
+			wx.CallLater(100, self._end_live_session)
+			return
 		if not AIHandler.is_gemini():
 			show_error_dialog(
 				_(
