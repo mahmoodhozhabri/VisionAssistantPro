@@ -445,7 +445,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 
 	def _open_document_reader_with_recent(self):
 		dlg = getattr(self, "_recent_docs_dlg", None)
-		if dlg:
+		if dlg and dlg.IsShown():
 			try:
 				dlg.Raise()
 				dlg.SetFocus()

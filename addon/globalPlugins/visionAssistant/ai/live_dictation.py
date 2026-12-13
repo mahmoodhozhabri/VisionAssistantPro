@@ -132,13 +132,14 @@ class LiveDictationSession:
 		self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
 		self._recv_thread.start()
 
+		# Send the buffered audio before marking the socket ready. The mic thread
+		# appends under the same lock, so new chunks wait until the buffered ones
+		# have gone out and the opening words stay in order.
 		with self._audio_lock:
-			self._ws_ready = True
-			pending = list(self._pending_audio)
+			for chunk in self._pending_audio:
+				self._send_audio_chunk(chunk)
 			self._pending_audio = []
-
-		for chunk in pending:
-			self._send_audio_chunk(chunk)
+			self._ws_ready = True
 
 	def _send_audio_chunk(self, pcm_bytes):
 		if not self._running or not self.ws or getattr(self.ws, "closed", True):
@@ -249,8 +250,16 @@ class LiveDictationSession:
 				except Exception as e:
 					log.debug(f"Live dictation WS recv ended: {e}")
 					break
-				if not payload:
+				if opcode is None:
 					break
+				if opcode == 0x9:
+					try:
+						self.ws._send_frame(0xA, payload or b"")
+					except Exception as e:
+						log.debug(f"Live dictation ping reply failed: {e}")
+					continue
+				if opcode not in (0x1, 0x2) or not payload:
+					continue
 				try:
 					text_data = payload.decode("utf-8", "replace")
 					data = json.loads(text_data)

@@ -420,11 +420,18 @@ class LiveSession:
 	def _resolve_model(self):
 		return resolve_live_model()
 
+	@staticmethod
+	def _live_provider():
+		# Live speaks the Gemini protocol: it goes to a custom endpoint when that
+		# is the active provider, and to Gemini (or its reverse proxy) otherwise.
+		active = nvda_config.conf["VisionAssistant"].get("active_provider", "gemini")
+		return "custom" if active == "custom" else "gemini"
+
 	def _resolve_target(self):
 		from ..ai.core import AIHandler
 
 		try:
-			base = AIHandler.get_base_url(nvda_config.conf["VisionAssistant"]["active_provider"])
+			base = AIHandler.get_base_url(self._live_provider())
 			parsed = urlparse(base)
 			if parsed.hostname:
 				port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -440,9 +447,9 @@ class LiveSession:
 		from ..prompt_utils import get_prompt_text, apply_prompt_template
 		from ..vision_config import get_lang_name
 
-		keys = AIHandler.get_keys("gemini") or AIHandler.get_keys(
-			nvda_config.conf["VisionAssistant"].get("active_provider", "gemini")
-		)
+		# Use only the keys of the provider whose host we connect to, so a Google
+		# key is never sent to a custom endpoint (or the other way round).
+		keys = AIHandler.get_keys(self._live_provider())
 		if not keys:
 			# Translators: Error message when TTS is not supported by the provider
 			self.on_status("ERROR:" + _("No API Keys configured."))

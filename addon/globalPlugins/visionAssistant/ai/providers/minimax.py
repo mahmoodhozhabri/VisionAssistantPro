@@ -108,7 +108,13 @@ class MinimaxHandler:
 				)
 				with get_proxy_opener(minimax_tts_url).open(req, timeout=600) as r:
 					resp_json = json.loads(r.read().decode("utf-8"))
-					hex_audio = resp_json.get("data", {}).get("audio", "")
+					# MiniMax reports failures in base_resp and then sends "data": null.
+					base_resp = resp_json.get("base_resp") or {}
+					status_code = base_resp.get("status_code", 0)
+					if status_code:
+						status_msg = base_resp.get("status_msg") or "unknown error"
+						raise RuntimeError(f"MiniMax TTS error {status_code}: {status_msg}")
+					hex_audio = (resp_json.get("data") or {}).get("audio", "")
 					if not hex_audio:
 						return "ERROR: MiniMax TTS returned no audio data.", False
 					audio_bytes = bytes.fromhex(hex_audio)

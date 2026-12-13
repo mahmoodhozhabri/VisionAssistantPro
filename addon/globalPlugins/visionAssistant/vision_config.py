@@ -403,7 +403,7 @@ BCP47_LANGUAGE_MAP = {
 	"uz": "uz-UZ",
 	"vi": "vi-VN",
 	"zh_CN": "cmn-Hans-CN",
-	"zh_TW": "yue-Hant-HK",
+	"zh_TW": "cmn-Hant-TW",
 }
 
 
