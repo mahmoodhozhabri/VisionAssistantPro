@@ -8,8 +8,6 @@ from ..utils.media_capture import get_proxy_opener
 log = logging.getLogger(__name__)
 
 
-# Keep each request URL well below the length servers accept. Non-Latin text
-# grows up to nine times when percent-encoded, so measure the encoded size.
 _MAX_ENCODED_CHUNK = 5000
 
 
@@ -18,7 +16,6 @@ def _split_for_url(text, limit=_MAX_ENCODED_CHUNK):
 	current = ""
 	for line in text.splitlines(keepends=True):
 		while len(quote(line)) > limit:
-			# A single very long line: cut it at the last space that fits.
 			cut = len(line)
 			while cut > 1 and len(quote(line[:cut])) > limit:
 				cut = cut * 3 // 4
@@ -65,7 +62,6 @@ class GoogleTranslator:
 			except Exception as e:
 				log.error(f"GoogleTranslator failed, keeping this part untranslated: {e}")
 				translated = chunk
-			# The service drops the line break that ends a chunk; restore it.
 			if chunk.endswith("\n") and not translated.endswith("\n"):
 				translated += "\n"
 			parts.append(translated)

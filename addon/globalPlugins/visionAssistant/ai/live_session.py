@@ -228,6 +228,9 @@ class LiveSession:
 		self._ai_stream_buf = ""
 		self._turn_is_silent = False
 		self._stopped = False
+		self._is_interactions_live = False
+		self._interaction_id = None
+		self._interactions_transcripts = {}
 
 	def _get_player(self):
 		with self._player_lock:
@@ -422,8 +425,6 @@ class LiveSession:
 
 	@staticmethod
 	def _live_provider():
-		# Live speaks the Gemini protocol: it goes to a custom endpoint when that
-		# is the active provider, and to Gemini (or its reverse proxy) otherwise.
 		active = nvda_config.conf["VisionAssistant"].get("active_provider", "gemini")
 		return "custom" if active == "custom" else "gemini"
 
@@ -443,18 +444,22 @@ class LiveSession:
 
 	def start(self):
 		from ..ai.core import AIHandler
-		from ..ai.providers.gemini import GeminiHandler
+		from ..ai.providers.gemini import GeminiHandler, _parse_retry_delay_seconds
 		from ..prompt_utils import get_prompt_text, apply_prompt_template
 		from ..vision_config import get_lang_name
 
-		# Use only the keys of the provider whose host we connect to, so a Google
-		# key is never sent to a custom endpoint (or the other way round).
+		model = self.model_override.strip() or self._resolve_model()
 		keys = AIHandler.get_keys(self._live_provider())
 		if not keys:
 			# Translators: Error message when TTS is not supported by the provider
 			self.on_status("ERROR:" + _("No API Keys configured."))
 			return False
-		model = self.model_override.strip() or self._resolve_model()
+		if self._live_provider() == "gemini":
+			keys = [k for k in keys if not GeminiHandler._is_key_banned(k, model=model)]
+			if not keys:
+				# Translators: Error message shown when all configured Gemini API keys are currently banned for the selected Live model.
+				self.on_status("ERROR:" + _("All configured API keys have exceeded their quota for this model."))
+				return False
 		send_voice = self.voice_enabled and "translate" not in model.lower()
 		voice = ""
 		thinking_level = getattr(self, "thinking_level", "")
@@ -466,7 +471,7 @@ class LiveSession:
 					if hasattr(dlg, "voice_sel") and dlg.voice_sel:
 						sel = dlg.voice_sel.GetSelection()
 						if sel != wx.NOT_FOUND:
-							voice = vision_config.GEMINI_VOICES[sel][0]
+							voice = dlg.voice_sel.GetClientData(sel) or ""
 					if hasattr(dlg, "thinking_sel") and dlg.thinking_sel:
 						t_sel = dlg.thinking_sel.GetSelection()
 						if t_sel != wx.NOT_FOUND:
@@ -482,128 +487,56 @@ class LiveSession:
 			thinking_level = (
 				nvda_config.conf["VisionAssistant"].get("live_thinking_level", "medium").strip() or "medium"
 			)
+		self._is_interactions_live = "duplex" in (model or "").lower()
 		host, port, is_ssl = self._resolve_target()
-
-		self.ws = None
-		num_keys = len(keys)
-		start_idx = getattr(GeminiHandler, "_working_key_idx", 0)
-
-		last_error = None
-		for i in range(num_keys):
-			idx = (start_idx + i) % num_keys
-			api_key = keys[idx]
-			ws_version = "v1alpha" if self.translation_config else "v1beta"
-			path = (
-				f"/ws/google.ai.generativelanguage.{ws_version}.GenerativeService.BidiGenerateContent?key={api_key}"
-			)
-
-			max_retries = getattr(GeminiHandler, "_max_retries", 3)
-			attempt = 0
-			while attempt < max_retries:
-				if getattr(self, "_stopped", False):
-					return False
-				try:
-					ws_candidate = _MinimalWebSocket(host, path, port=port, is_ssl=is_ssl)
-					ws_candidate.connect()
-					if getattr(self, "_stopped", False):
-						try:
-							ws_candidate.close()
-						except Exception:
-							pass
-						return False
-					self.ws = ws_candidate
-					GeminiHandler._working_key_idx = idx
-					break
-				except Exception as e:
-					last_error = str(e)
-					err_str = last_error.lower()
-					is_retryable = False
-					delay = 1.0 * (attempt + 1)
-
-					if "500" in err_str or "502" in err_str or "503" in err_str or "504" in err_str:
-						is_retryable = True
-					elif (
-						"429" in err_str
-						or "high demand" in err_str
-						or "exhausted" in err_str
-						or "quota" in err_str
-					):
-						if any(
-							x in err_str for x in ["daily", "per day", "per_day", "perday", "requestsperday"]
-						):
-							is_retryable = False
-						else:
-							is_retryable = True
-							if "high demand" in err_str:
-								max_retries = max(max_retries, 10)
-							else:
-								max_retries = max(max_retries, 5)
-
-					if is_retryable and ("429" in err_str or "quota" in err_str or "exhausted" in err_str):
-						match = re.search(r"retry in ([\d\.]+)s", err_str)
-						if match:
-							try:
-								delay = float(match.group(1)) + 0.5
-							except Exception as e:
-								log.debug(f"Retry delay parse failed: {e}")
-
-					if not is_retryable:
-						log.error(f"LiveSession: WebSocket connection failed (Key {idx}): {e}")
-						if (
-							"403" in err_str
-							or "401" in err_str
-							or "forbidden" in err_str
-							or "unauthorized" in err_str
-						):
-							break
-						break
-
-					if attempt < max_retries - 1:
-						log.warning(
-							f"LiveSession: Retryable error (Key {idx}, Attempt {attempt + 1}/{max_retries}). Retrying in {delay}s..."
-						)
-						sleep_end = time.time() + delay
-						while time.time() < sleep_end:
-							if getattr(self, "_stopped", False):
-								return False
-							time.sleep(0.1)
-						attempt += 1
-						continue
-					else:
-						break
-			if getattr(self, "_stopped", False):
-				return False
-			if self.ws:
-				break
-			if last_error and error_contract.is_server_busy_error(last_error):
-				break
-
-		if not self.ws:
-			err_str = last_error if last_error else "Unknown error"
-
-			if "403" in err_str or "forbidden" in err_str.lower():
-				# Translators: Error message displayed when access to the Live voice service is blocked or forbidden (HTTP 403 Forbidden).
-				err_msg = _("Access denied (HTTP 403 Forbidden). Please check your Proxy/VPN or API key.")
-			elif error_contract.is_server_busy_error(err_str):
-				# Translators: Error message displayed when the Gemini Live service is temporarily overloaded or experiencing high demand.
-				err_msg = _("The AI service is currently busy. Please try again in a moment.")
-			else:
-				if "b'HTTP" in err_str:
-					try:
-						status_part = err_str.split("HTTP/1.1 ")[1].split("\\r")[0]
-						err_str = f"HTTP {status_part}"
-					except Exception:
-						pass
-				# Translators: Error message announced when connecting to the Live service fails. {error} is replaced with the technical connection error details.
-				err_msg = _("Could not connect to the Live service: {error}").format(error=err_str)
-
-			self.on_status("ERROR:" + err_msg)
-			return False
 
 		lang = get_lang_name("ai_response_language")
 		self.response_lang = lang
 		realtime_config = None
-		if self.translation_config:
+		if self._is_interactions_live:
+			live_instruction = apply_prompt_template(
+				get_prompt_text(self.prompt_key),
+				[
+					("response_lang", lang),
+					("target_lang", getattr(self, "target_lang", "") or lang),
+					("reporting_style", self.reporting_style),
+					("context", self.context),
+				],
+			)
+			if self.tool_instruction:
+				live_instruction += "\n\n" + apply_prompt_template(
+					self.tool_instruction,
+					[("response_lang", lang), ("reporting_style", self.reporting_style), ("context", self.context)],
+				)
+			if self.greet:
+				if self.welcome_prompt:
+					greet_text = self.welcome_prompt.format(lang=lang)
+				else:
+					greet_text = (
+						f"When the session begins, greet the user briefly, introduce yourself as 'Vision Assistant Pro', "
+						f"and ask how you can help them today in {lang}."
+					)
+				live_instruction += "\n\n" + greet_text
+			level = live_thinking_level(model, thinking_level)
+			if level == "minimal":
+				level = "low"
+			gen_cfg = {
+				"thinking_level": level,
+				"audio_config": {"input_stream": "audio/pcm;rate=16000"},
+			}
+			if send_voice:
+				gen_cfg["speech_config"] = [{"voice": voice or "Fola"}]
+			setup = {
+				"event_type": "interaction.create",
+				"model": model,
+				"store": False,
+				"system_instruction": live_instruction,
+				"generation_config": gen_cfg,
+			}
+			ix_tools = self._convert_tools_for_interactions()
+			if ix_tools:
+				setup["tools"] = ix_tools
+		elif self.translation_config:
 			setup = {
 				"setup": {
 					"model": f"models/{model}",
@@ -658,6 +591,158 @@ class LiveSession:
 				if self._resume_handle:
 					resumption["handle"] = self._resume_handle
 				setup["setup"]["sessionResumption"] = resumption
+
+		self.ws = None
+		first_interactions_event = None
+		num_keys = len(keys)
+		start_idx = getattr(GeminiHandler, "_working_key_idx", 0)
+
+		last_error = None
+		for i in range(num_keys):
+			idx = (start_idx + i) % num_keys
+			api_key = keys[idx]
+			if self._is_interactions_live:
+				path = f"/v1beta/interactions/live?key={api_key}"
+			else:
+				ws_version = "v1alpha" if self.translation_config else "v1beta"
+				path = (
+					f"/ws/google.ai.generativelanguage.{ws_version}.GenerativeService.BidiGenerateContent?key={api_key}"
+				)
+
+			max_retries = getattr(GeminiHandler, "_max_retries", 3)
+			attempt = 0
+			while attempt < max_retries:
+				if getattr(self, "_stopped", False):
+					return False
+				try:
+					ws_candidate = _MinimalWebSocket(host, path, port=port, is_ssl=is_ssl)
+					ws_candidate.connect()
+					if getattr(self, "_stopped", False):
+						try:
+							ws_candidate.close()
+						except Exception:
+							pass
+						return False
+					if self._is_interactions_live:
+						ws_candidate.send_text(json.dumps(setup))
+						log.debug("Live Interactions setup sent: model=%s", model)
+						while True:
+							op, payload = ws_candidate.recv()
+							if op == 0x9:
+								ws_candidate._send_frame(0xA, payload or b"")
+								continue
+							break
+						if op not in (0x1, 0x2) or not payload:
+							reason = ws_candidate.close_reason or "Connection closed during setup"
+							try:
+								ws_candidate.close()
+							except Exception:
+								pass
+							raise RuntimeError(reason)
+						first_data = json.loads(payload.decode("utf-8", "replace"))
+						if first_data.get("event_type") == "error" or "error" in first_data:
+							err = first_data.get("error", {})
+							err_msg = err.get("message") if isinstance(err, dict) else str(err)
+							err_code = (err.get("code") or "") if isinstance(err, dict) else ""
+							try:
+								ws_candidate.close()
+							except Exception:
+								pass
+							raise RuntimeError(f"{err_code}: {err_msg}" if err_code else str(err_msg))
+						first_interactions_event = first_data
+					self.ws = ws_candidate
+					GeminiHandler._working_key_idx = idx
+					break
+				except Exception as e:
+					last_error = str(e)
+					err_str = last_error.lower()
+					is_retryable = False
+					delay = 1.0 * (attempt + 1)
+
+					delay_sec = _parse_retry_delay_seconds(last_error)
+
+					if "500" in err_str or "502" in err_str or "503" in err_str or "504" in err_str:
+						is_retryable = True
+					elif (
+						"429" in err_str
+						or "high demand" in err_str
+						or "exhausted" in err_str
+						or "quota" in err_str
+						or "rate_limit" in err_str
+					):
+						if delay_sec and delay_sec > 60:
+							if self._live_provider() == "gemini":
+								GeminiHandler._ban_key(api_key, minutes=delay_sec / 60.0, model=model)
+							is_retryable = False
+						elif error_contract.is_daily_quota_error(err_str):
+							if self._live_provider() == "gemini":
+								GeminiHandler._ban_key(api_key, model=model)
+							is_retryable = False
+						elif num_keys > 1 and error_contract.is_key_exhausted_error(err_str):
+							is_retryable = False
+						else:
+							is_retryable = True
+							if "high demand" in err_str:
+								max_retries = max(max_retries, 10)
+							else:
+								max_retries = max(max_retries, 5)
+
+					if is_retryable and delay_sec is not None and delay_sec > 0:
+						delay = delay_sec + 0.5
+
+					if not is_retryable:
+						log.error(f"LiveSession: WebSocket connection failed (Key {idx}): {e}")
+						if (
+							"403" in err_str
+							or "401" in err_str
+							or "forbidden" in err_str
+							or "unauthorized" in err_str
+						):
+							break
+						break
+
+					if attempt < max_retries - 1:
+						log.warning(
+							f"LiveSession: Retryable error (Key {idx}, Attempt {attempt + 1}/{max_retries}). Retrying in {delay}s..."
+						)
+						sleep_end = time.time() + delay
+						while time.time() < sleep_end:
+							if getattr(self, "_stopped", False):
+								return False
+							time.sleep(0.1)
+						attempt += 1
+						continue
+					else:
+						break
+			if getattr(self, "_stopped", False):
+				return False
+			if self.ws:
+				break
+			if last_error and error_contract.is_server_busy_error(last_error) and "rate_limit" not in last_error.lower():
+				break
+
+		if not self.ws:
+			err_str = last_error if last_error else "Unknown error"
+
+			if "403" in err_str or "forbidden" in err_str.lower():
+				# Translators: Error message displayed when access to the Live voice service is blocked or forbidden (HTTP 403 Forbidden).
+				err_msg = _("Access denied (HTTP 403 Forbidden). Please check your Proxy/VPN or API key.")
+			elif error_contract.is_server_busy_error(err_str) and "rate_limit" not in err_str.lower():
+				# Translators: Error message displayed when the Gemini Live service is temporarily overloaded or experiencing high demand.
+				err_msg = _("The AI service is currently busy. Please try again in a moment.")
+			else:
+				if "b'HTTP" in err_str:
+					try:
+						status_part = err_str.split("HTTP/1.1 ")[1].split("\\r")[0]
+						err_str = f"HTTP {status_part}"
+					except Exception:
+						pass
+				# Translators: Error message announced when connecting to the Live service fails. {error} is replaced with the technical connection error details.
+				err_msg = _("Could not connect to the Live service: {error}").format(error=err_str)
+
+			self.on_status("ERROR:" + err_msg)
+			return False
+
 		if getattr(self, "_stopped", False) or not self.ws:
 			if self.ws:
 				try:
@@ -666,13 +751,14 @@ class LiveSession:
 					pass
 				self.ws = None
 			return False
-		try:
-			self.ws.send_text(json.dumps(setup))
-			log.debug("Live setup sent: model=%s realtime=%s", model, json.dumps(realtime_config) if realtime_config else "-")
-		except Exception as e:
-			log.error(f"Live: Failed to send setup payload: {e}")
-			self.stop()
-			return False
+		if not self._is_interactions_live:
+			try:
+				self.ws.send_text(json.dumps(setup))
+				log.debug("Live setup sent: model=%s realtime=%s", model, json.dumps(realtime_config) if realtime_config else "-")
+			except Exception as e:
+				log.error(f"Live: Failed to send setup payload: {e}")
+				self.stop()
+				return False
 
 		self._running = True
 		if getattr(self, "_stopped", False):
@@ -681,6 +767,8 @@ class LiveSession:
 		self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
 		self._recv_thread.start()
 		self._start_audio_sender()
+		if self._is_interactions_live and first_interactions_event is not None:
+			self._handle_interactions_event(first_interactions_event)
 		if self.audio_source == "none":
 			self.set_push_to_talk(False)
 		elif self.push_to_talk is None:
@@ -702,7 +790,7 @@ class LiveSession:
 					)
 			elif self.audio_source != "none":
 				self.mic = _MicCapture(self._on_mic_data, block_ms=100)
-			if self.mic:
+			if self.mic and not getattr(self.mic, "_running", False):
 				self.mic.start()
 		except Exception as e:
 			log.error(f"Audio capture failed: {e}", exc_info=True)
@@ -781,7 +869,8 @@ class LiveSession:
 				self._ptt_was_held = held
 				if held:
 					wx.CallAfter(tones.beep, 880, 40)
-					self._stop_player()
+					if not self._is_interactions_live:
+						self._stop_player()
 					self._welcome_in_progress = False
 					self._notify_user_speech()
 				else:
@@ -809,16 +898,19 @@ class LiveSession:
 		if self._ptt_enabled and not self._ptt_gate_open():
 			pcm_bytes = bytes(len(pcm_bytes))
 
-		try:
-			samples = array.array("h", pcm_bytes)
-			peak = max(abs(s) for s in samples)
-			if self.barge_in and peak > 3000:
-				self._stop_player()
-		except Exception as e:
-			log.debug(f"Live audio send failed: {e}")
+		if not self._is_interactions_live:
+			try:
+				samples = array.array("h", pcm_bytes)
+				peak = max(abs(s) for s in samples)
+				if self.barge_in and peak > 3000:
+					self._stop_player()
+			except Exception as e:
+				log.debug(f"Live audio send failed: {e}")
 
 		encoded = base64.b64encode(pcm_bytes).decode()
-		if self.translation_config:
+		if self._is_interactions_live:
+			msg = {"event_type": "input.audio.append", "data": encoded}
+		elif self.translation_config:
 			self._tx_blocks = getattr(self, "_tx_blocks", 0) + 1
 			if self._tx_blocks % 50 == 1:
 				logging_utils.log_addon(
@@ -835,11 +927,15 @@ class LiveSession:
 		self._queue_audio(json.dumps(msg))
 
 	def _send_audio_stream_end(self):
+		if self._is_interactions_live:
+			return
 		if not self._running or not self.ws or self.ws.closed:
 			return
 		self._queue_audio(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
 
 	def send_client_text(self, text):
+		if self._is_interactions_live:
+			return False
 		if not text or not self._running or not self.ready or not self.ws or self.ws.closed:
 			return False
 		msg = {
@@ -864,7 +960,10 @@ class LiveSession:
 			return False
 		self._sending_video = True
 		try:
-			msg = {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": jpeg_b64}}}
+			if self._is_interactions_live:
+				msg = {"event_type": "input.video.append", "mime_type": "image/jpeg", "data": jpeg_b64}
+			else:
+				msg = {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": jpeg_b64}}}
 			self.ws.send_text(json.dumps(msg))
 			return True
 		except Exception as e:
@@ -874,6 +973,8 @@ class LiveSession:
 			self._sending_video = False
 
 	def send_image_turn(self, jpeg_b64, text):
+		if self._is_interactions_live:
+			return self.send_video_frame(jpeg_b64)
 		if not self._running or not self.ready or not self.ws or self.ws.closed or not jpeg_b64:
 			return False
 		parts = [{"inlineData": {"mimeType": "image/jpeg", "data": jpeg_b64}}]
@@ -909,11 +1010,19 @@ class LiveSession:
 				return False
 			self._pending_tool_calls.pop(call_id)
 			try:
-				msg = {
-					"toolResponse": {
-						"functionResponses": [{"id": call_id, "name": name, "response": response_dict}]
+				if self._is_interactions_live:
+					msg = {
+						"event_type": "function_result",
+						"call_id": call_id,
+						"name": name,
+						"result": response_dict,
 					}
-				}
+				else:
+					msg = {
+						"toolResponse": {
+							"functionResponses": [{"id": call_id, "name": name, "response": response_dict}]
+						}
+					}
 				self.ws.send_text(json.dumps(msg))
 				return True
 			except Exception as e:
@@ -1003,8 +1112,129 @@ class LiveSession:
 		if self._running:
 			self.stop()
 
+	def _convert_tools_for_interactions(self):
+		if not isinstance(self.tools, list):
+			return []
+		converted = []
+		for tool in self.tools:
+			if not isinstance(tool, dict):
+				continue
+			if "googleSearch" in tool or "google_search" in tool:
+				converted.append({"type": "google_search"})
+			for decl in tool.get("functionDeclarations", []) or []:
+				if isinstance(decl, dict) and decl.get("name"):
+					entry = {"type": "function", "name": decl["name"]}
+					if decl.get("description"):
+						entry["description"] = decl["description"]
+					if decl.get("parameters"):
+						entry["parameters"] = decl["parameters"]
+					converted.append(entry)
+		return converted
+
+	def _play_pcm_b64(self, b64_data):
+		if not b64_data or getattr(self, "_turn_is_silent", False):
+			return
+		if self.translation_config:
+			self._interrupted = False
+		if getattr(self, "_interrupted", False):
+			return
+		try:
+			data = base64.b64decode(b64_data)
+			if getattr(self, "on_audio_chunk", None):
+				try:
+					self.on_audio_chunk(data)
+				except Exception as e:
+					log.debug(f"Live on_audio_chunk failed: {e}")
+			p = self._get_player()
+			if p:
+				self._feed_player(p, data)
+				duration = len(data) / 2 / 24000.0
+				self._speaking_until = max(
+					time.time(), getattr(self, "_speaking_until", 0)
+				) + duration
+		except Exception as e:
+			log.error(f"Live playback failed: {e}")
+
+	def _handle_interactions_event(self, data):
+		etype = data.get("event_type")
+		if etype == "interaction.created":
+			self._interaction_id = data.get("interaction_id")
+			with self._tool_lock:
+				if not self._running:
+					return
+				self.ready = True
+			self._welcome_in_progress = False
+			if self.announce_start:
+				# Translators: Message announced by NVDA when the live voice conversation starts.
+				self.on_status("STATUS:" + _("Live conversation started. You can speak now."))
+			return
+		if etype == "error":
+			err = data.get("error", {})
+			err_msg = err.get("message") if isinstance(err, dict) else str(err)
+			log.error(f"Live Interactions error: {err_msg}")
+			self.on_status("ERROR:" + str(err_msg))
+			return
+		if etype == "output.audio.append":
+			self._interrupted = False
+			self._turn_is_silent = False
+			self._play_pcm_b64(data.get("data"))
+			return
+		if etype == "output.transcript.start":
+			tid = data.get("transcript_id")
+			if tid:
+				source = data.get("source") or "model"
+				self._interactions_transcripts[tid] = [source, []]
+			return
+		if etype == "output.transcript.delta":
+			if data.get("transcription_type") == "interim":
+				return
+			tid = data.get("transcript_id")
+			txt = data.get("text")
+			if tid and txt and tid in self._interactions_transcripts:
+				source, parts = self._interactions_transcripts[tid]
+				parts.append(txt)
+				prefix = _("You: ") if source == "user" else _("AI: ")
+				speaker = "user" if source == "user" else "ai"
+				self._stream(speaker, prefix, txt)
+			return
+		if etype == "output.transcript.stop":
+			tid = data.get("transcript_id")
+			entry = self._interactions_transcripts.pop(tid, None) if tid else None
+			if entry:
+				source, parts = entry
+				full = "".join(parts).strip()
+				if source == "user" and full:
+					self._last_user_speech = full
+					self._notify_user_speech()
+				elif source != "user":
+					self._end_stream_line()
+					if getattr(self, "on_turn_complete", None):
+						try:
+							self.on_turn_complete()
+						except Exception as e:
+							log.debug(f"Live: on_turn_complete callback failed: {e}")
+			return
+		if etype == "function_call":
+			call = {
+				"id": data.get("call_id") or data.get("id"),
+				"name": data.get("name"),
+				"args": data.get("arguments") or data.get("args") or {},
+			}
+			self._handle_tool_call(call)
+			return
+		if etype == "interaction.requires_reconnection":
+			log.info("Live Interactions requested reconnection for session %s", self._interaction_id)
+			return
+		if etype == "interaction.completed":
+			if self._running:
+				self.stop()
+			return
+
 	def _handle_message(self, data):
 		if getattr(self, "_stopped", False):
+			return
+		if getattr(self, "_is_interactions_live", False) or "event_type" in data:
+			self._handle_interactions_event(data)
 			return
 		if "setupComplete" in data:
 			with self._tool_lock:
@@ -1111,26 +1341,8 @@ class LiveSession:
 		model_turn = server_content.get("modelTurn") or server_content.get("model_turn") or {}
 		for part in model_turn.get("parts", []):
 			inline = part.get("inlineData") or part.get("inline_data")
-			if inline and inline.get("data") and not self._turn_is_silent:
-				if self.translation_config:
-					self._interrupted = False
-				if not self._interrupted:
-					try:
-						data = base64.b64decode(inline["data"])
-						if getattr(self, "on_audio_chunk", None):
-							try:
-								self.on_audio_chunk(data)
-							except Exception as e:
-								log.debug(f"Live on_audio_chunk failed: {e}")
-						p = self._get_player()
-						if p:
-							self._feed_player(p, data)
-							duration = len(data) / 2 / 24000.0
-							self._speaking_until = max(
-								time.time(), getattr(self, "_speaking_until", 0)
-							) + duration
-					except Exception as e:
-						log.error(f"Live playback failed: {e}")
+			if inline and inline.get("data"):
+				self._play_pcm_b64(inline["data"])
 			text = part.get("text")
 			if text and not self._interrupted:
 				if self._is_silence_artifact(text):
@@ -1284,6 +1496,11 @@ class LiveSession:
 				log.debug(f"Mic stop failed: {e}")
 			self.mic = None
 		if self.ws:
+			try:
+				if self._is_interactions_live and not self.ws.closed:
+					self.ws.send_text(json.dumps({"event_type": "interaction.complete"}))
+			except Exception:
+				pass
 			try:
 				self.ws.close()
 			except Exception as e:

@@ -18,6 +18,49 @@ addonHandler.initTranslation()
 
 
 class OpenAIHandler:
+	_working_key_idx = {}
+
+	@staticmethod
+	def _ordered_keys(provider, keys):
+		if not keys:
+			return []
+		if len(keys) == 1:
+			return [(0, keys[0])]
+		start = OpenAIHandler._working_key_idx.get(provider, 0) % len(keys)
+		return [((start + i) % len(keys), keys[(start + i) % len(keys)]) for i in range(len(keys))]
+
+	@staticmethod
+	def _mark_working_key(provider, idx):
+		OpenAIHandler._working_key_idx[provider] = idx
+
+	@staticmethod
+	def _extract_error_message(err_json):
+		if not isinstance(err_json, dict):
+			return ""
+		err_val = err_json.get("error")
+		if isinstance(err_val, dict):
+			msg = str(err_val.get("message") or "").strip()
+			meta = err_val.get("metadata")
+			if isinstance(meta, dict):
+				raw_meta = str(meta.get("raw") or "").strip()
+				prov = str(meta.get("provider_name") or "").strip()
+				if raw_meta:
+					try:
+						raw_parsed = json.loads(raw_meta)
+						if isinstance(raw_parsed, dict):
+							inner = raw_parsed.get("error")
+							if isinstance(inner, dict) and inner.get("message"):
+								raw_meta = str(inner["message"]).strip()
+							elif raw_parsed.get("message"):
+								raw_meta = str(raw_parsed["message"]).strip()
+					except Exception:
+						pass
+					msg = f"{msg} ({prov}: {raw_meta})" if prov else f"{msg} ({raw_meta})"
+				elif prov and msg:
+					msg = f"{msg} ({prov})"
+			return msg
+		return str(err_val or err_json.get("message") or "").strip()
+
 	@staticmethod
 	def call(prompt, attachments=None, json_mode=False, task="chat"):
 		from ..core import AIHandler
@@ -37,16 +80,18 @@ class OpenAIHandler:
 			any(a.get("mime_type", "").startswith("image/") for a in attachments) if attachments else False
 		)
 
-		custom_audio_chat = (
-			p == "custom"
-			and is_audio
-			and not (
-				nvda_config.conf["VisionAssistant"].get("use_advanced_endpoints", False)
-				and nvda_config.conf["VisionAssistant"].get("custom_stt_url", "").strip()
+		use_audio_chat = is_audio and (
+			p == "openrouter"
+			or (
+				p == "custom"
+				and not (
+					nvda_config.conf["VisionAssistant"].get("use_advanced_endpoints", False)
+					and nvda_config.conf["VisionAssistant"].get("custom_stt_url", "").strip()
+				)
 			)
 		)
 
-		if is_audio and not custom_audio_chat:
+		if is_audio and not use_audio_chat:
 			audio_att = next(a for a in attachments if a.get("mime_type", "").startswith("audio/"))
 			url = AIHandler.get_endpoint("stt")
 			model = "whisper-1"
@@ -67,13 +112,16 @@ class OpenAIHandler:
 				if adv_stt:
 					model = adv_stt
 
-			for key in keys:
+			ordered = OpenAIHandler._ordered_keys(p, keys)
+			for idx, key in ordered:
 				res = AIHandler._transcribe_helper(key, audio_att, url, model)
 				if not error_contract.is_ai_error(res):
+					OpenAIHandler._mark_working_key(p, idx)
 					return res
 			return res
 
-		for key in keys:
+		ordered = OpenAIHandler._ordered_keys(p, keys)
+		for pos, (idx, key) in enumerate(ordered):
 			try:
 				current_task = "vision" if is_image and task == "chat" else task
 				url = AIHandler.get_endpoint(current_task)
@@ -82,14 +130,17 @@ class OpenAIHandler:
 					model = nvda_config.conf["VisionAssistant"]["custom_model_name"].strip()
 					if current_task in ["vision", "ocr"]:
 						model = nvda_config.conf["VisionAssistant"]["custom_ocr_model"].strip()
+					elif current_task == "operator":
+						model = nvda_config.conf["VisionAssistant"]["custom_operator_model"].strip()
 					if not model:
 						model = nvda_config.conf["VisionAssistant"]["custom_model_name"].strip()
 				else:
 					m_key = f"{p}_model_name"
 					model = nvda_config.conf["VisionAssistant"].get(m_key, "")
 					if nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
+						routing_task = "ocr" if current_task == "vision" else current_task
 						adv_model = (
-							nvda_config.conf["VisionAssistant"].get(f"{p}_{current_task}_model", "").strip()
+							nvda_config.conf["VisionAssistant"].get(f"{p}_{routing_task}_model", "").strip()
 						)
 						if adv_model:
 							model = adv_model
@@ -111,7 +162,7 @@ class OpenAIHandler:
 									},
 								)
 							elif (
-								custom_audio_chat
+								use_audio_chat
 								and "data" in att
 								and att.get("mime_type", "").startswith("audio/")
 							):
@@ -122,6 +173,21 @@ class OpenAIHandler:
 										"input_audio": {
 											"data": att["data"],
 											"format": audio_format,
+										},
+									},
+								)
+							elif (
+								p == "openrouter"
+								and "data" in att
+								and att.get("mime_type", "") == "application/pdf"
+							):
+								filename = att.get("filename") or "document.pdf"
+								contents.append(
+									{
+										"type": "file",
+										"file": {
+											"filename": filename,
+											"file_data": f"data:application/pdf;base64,{att['data']}",
 										},
 									},
 								)
@@ -141,6 +207,41 @@ class OpenAIHandler:
 				else:
 					messages = prompt
 
+				if (
+					p == "custom"
+					and nvda_config.conf["VisionAssistant"].get("custom_local_image_downscale", True)
+				):
+					from ...utils.system import downscale_base64_image, is_local_custom_url
+
+					if is_local_custom_url(url):
+						max_dim = int(
+							nvda_config.conf["VisionAssistant"].get("custom_local_image_max_width", 640) or 640
+						)
+						new_msgs = []
+						for msg in messages:
+							c = msg.get("content")
+							if isinstance(c, list):
+								new_c = []
+								for part in c:
+									if (
+										isinstance(part, dict)
+										and part.get("type") == "image_url"
+										and isinstance(part.get("image_url"), dict)
+									):
+										u = part["image_url"].get("url", "")
+										if u.startswith("data:image/") and ";base64," in u:
+											header, b64 = u.split(";base64,", 1)
+											mime = header[5:]
+											nb64, nmime = downscale_base64_image(b64, mime, max_dim=max_dim)
+											part = {
+												"type": "image_url",
+												"image_url": {"url": f"data:{nmime};base64,{nb64}"},
+											}
+									new_c.append(part)
+								msg = dict(msg, content=new_c)
+							new_msgs.append(msg)
+						messages = new_msgs
+
 				temp = nvda_config.conf["VisionAssistant"].get("ai_temperature", 0.7)
 				payload = {"model": model, "messages": messages, "temperature": temp, "stream": False}
 				if json_mode:
@@ -152,6 +253,9 @@ class OpenAIHandler:
 				}
 				if key and key.strip():
 					headers["Authorization"] = f"Bearer {key}"
+				if p == "openrouter":
+					headers["HTTP-Referer"] = "https://github.com/mahmoodhozhabri/VisionAssistantPro"
+					headers["X-Title"] = "Vision Assistant Pro"
 
 				req = request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
 				with get_proxy_opener(url).open(req, timeout=180) as r:
@@ -161,8 +265,8 @@ class OpenAIHandler:
 							message = res["choices"][0].get("message") or {}
 							content = message.get("content")
 							if content:
+								OpenAIHandler._mark_working_key(p, idx)
 								return strip_thinking_tags(content)
-							# A null reply (a refusal or a tool call) would leave the user in silence.
 							refusal = message.get("refusal")
 							if refusal:
 								return f"ERROR: {refusal}"
@@ -172,9 +276,9 @@ class OpenAIHandler:
 								reason=finish,
 							)
 						elif "error" in res:
-							err_val = res["error"]
-							err_msg = err_val.get("message") if isinstance(err_val, dict) else str(err_val)
-							return f"ERROR: {err_msg}"
+							log.debug(f"{p} response error: {res}")
+							err_msg = OpenAIHandler._extract_error_message(res)
+							return f"ERROR: {err_msg or res['error']}"
 						elif "message" in res:
 							return f"ERROR: {res['message']}"
 						elif "detail" in res:
@@ -190,24 +294,21 @@ class OpenAIHandler:
 					return "ERROR: " + _("AI Error") + f" (Response: {res})"
 			except error.HTTPError as e:
 				try:
-					raw_err = e.read().decode("utf-8")
+					raw_err = e.read().decode("utf-8", "replace")
+					log.debug(f"{p} HTTP {e.code} raw error: {raw_err}")
 					err_json = json.loads(raw_err)
-					err_val = err_json.get("error")
-					if isinstance(err_val, dict):
-						server_msg = err_val.get("message")
-					else:
-						server_msg = err_val or err_json.get("message")
+					server_msg = OpenAIHandler._extract_error_message(err_json)
 					if server_msg:
-						if key == keys[-1]:
+						if pos == len(ordered) - 1:
 							return f"ERROR: {server_msg}"
 						continue
 				except Exception as ex:
 					log.warning(f"Error parsing raw error JSON: {ex}")
-				if key == keys[-1]:
+				if pos == len(ordered) - 1:
 					return f"ERROR: {str(e)}"
 				continue
 			except Exception as e:
-				if key == keys[-1]:
+				if pos == len(ordered) - 1:
 					return f"ERROR: {str(e)}"
 				continue
 
@@ -270,19 +371,33 @@ class OpenAIHandler:
 				model = adv_tts
 			elif p == "openai":
 				model = "tts-1"
+			elif p == "openrouter":
+				model = "google/gemini-3.8-flash-tts"
 		elif p == "openai":
 			model = "tts-1"
+		elif p == "openrouter":
+			model = "google/gemini-3.8-flash-tts"
 
-		payload = {"model": model, "input": text, "voice": voice_name.lower(), "response_format": "mp3"}
-		for key in keys:
+		if p == "openrouter":
+			valid_voices = [v[0] for v in (AIHandler.get_voices("openrouter", model=model) or [])]
+			if valid_voices and voice_name not in valid_voices:
+				voice_name = valid_voices[0]
+		out_voice = voice_name if (p == "openrouter" or "gemini" in (model or "").lower()) else voice_name.lower()
+		payload = {"model": model, "input": text, "voice": out_voice, "response_format": "mp3"}
+		ordered = OpenAIHandler._ordered_keys(p, keys)
+		for pos, (idx, key) in enumerate(ordered):
 			try:
 				headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"}
 				if key and key.strip():
 					headers["Authorization"] = f"Bearer {key}"
+				if p == "openrouter":
+					headers["HTTP-Referer"] = "https://github.com/mahmoodhozhabri/VisionAssistantPro"
+					headers["X-Title"] = "Vision Assistant Pro"
 				req = request.Request(url, data=json.dumps(payload).encode(), headers=headers)
 				with get_proxy_opener(url).open(req, timeout=600) as r:
+					OpenAIHandler._mark_working_key(p, idx)
 					return base64.b64encode(r.read()).decode("utf-8"), False
 			except Exception as e:
-				if key == keys[-1]:
+				if pos == len(ordered) - 1:
 					return f"ERROR: {str(e)}", False
 				continue

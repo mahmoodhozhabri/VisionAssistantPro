@@ -124,6 +124,8 @@ Tạo khóa API Gemini trên **aistudio.google.com** từng là bước khó nh�
 | Dịch bộ nhớ tạm                                                                  | Dịch nội dung hiện có trong bộ nhớ tạm.                                                                         | **R**                                                                                                                                                                                                                                               |
 | Tinh chỉnh văn bản                                                               | Tóm tắt, Sửa ngữ pháp, Giải thích hoặc chạy các **Prompt tùy chỉnh**.                                           | **V**                                                                                                                                                                                                                                               |
 | Thị giác đối tượng                                                               | Mô tả đối tượng điều hướng hiện tại.                                                                            | **O**                                                                                                                                                                                                                                               |
+| **Shift + O**                                                                    | Send Screenshot to Chat                                                                                                         | Captures a screenshot and attaches it to the active or last chat, or starts a new chat with it if none exists.                                                                                                                      |
+| **Control + O**                                                                  | **Ambient Observer**                                                                                                            | Starts or stops the background assistant that watches the screen or listens for audio.                                                                                                                                              |
 | Thị giác toàn màn hình                                                           | Phân tích toàn bộ bố cục và nội dung màn hình.                                                                  | **Shift + V**                                                                                                                                                                                                                                       |
 | Phân tích Video trực tuyến                                                       | Phân tích video trên **YouTube**, **Instagram**, **TikTok**, hoặc **Twitter (X)**.           | Ghi lại một video im lặng về màn hình của bạn và phân tích các hành động cũng như bố cục.                                                                                                                                           |
 | **D**                                                                            | Trình đọc tài liệu                                                                                                              | **D**                                                                                                                                                                                                                                               |
@@ -351,7 +353,7 @@ _(Lưu ý: Tính năng này chỉ dành riêng cho các nhà cung cấp Tùy ch�
 Quan sát môi trường biến Vision Assistant Pro thành đôi mắt nền của bạn mà không có bất kỳ cuộc trò chuyện nào: nó tiếp tục lắng nghe và quan sát trong khi bạn làm việc, báo cáo những thay đổi và giữ im lặng khi không có gì xảy ra.
 _(Lưu ý: Tính năng này chỉ dành riêng cho các nhà cung cấp Tùy chỉnh tương thích với Google Gemini và Gemini)._
 
-- **Kích hoạt:** Nhấn **Shift+O** trong Lớp Lệnh để mở hộp thoại Quan sát môi trường; nhấn nó một lần nữa để dừng người quan sát.
+- **Kích hoạt:** Nhấn **Control+O** trong Lớp Lệnh để mở hộp thoại Quan sát Xung quanh; nhấn lại lần nữa để dừng bộ quan sát.
 - **Chế độ:** **Chỉ dịch âm thanh** dịch những gì nghe được, **Chỉ người xem màn hình** báo cáo các thay đổi trên màn hình và **Chỉ người xem webcam** mở cửa sổ Trợ lý trực tiếp bằng máy ảnh của bạn và Nhấn để nói (Push to Talk) để bạn có thể đặt câu hỏi về những gì máy ảnh nhìn thấy.
 - **Nguồn âm thanh:** Ở chế độ âm thanh, chọn dịch **Micrô** của bạn hoặc **Âm thanh hệ thống (Loopback)**. Thư viện loopback nhỏ được tải xuống một lần trong lần sử dụng đầu tiên với sự cho phép của bạn.
 - **Ngữ cảnh:** Đối với chế độ màn hình và webcam, hãy chọn tùy chọn **Giới thiệu về việc tôi đang làm** (ví dụ: xem phim, theo dõi cuộc họp hoặc cuộc gọi, đọc nhãn hoặc kiểm tra diện mạo của bạn) để tập trung vào các báo cáo; bạn cũng có thể nhập ngữ cảnh của riêng bạn.
@@ -467,11 +469,23 @@ Xin gửi lời cảm ơn chân thành đến các thành viên cộng đồng c
 - **Schalkefan**
 - **Rainer Brell**
 - **Martin Kirchner**
+- **Sylwester**
 - **[avalai.org](https://avalai.org)**
 
 _Nếu bạn muốn hỗ trợ tài chính cho dự án và thấy tên mình ở đây, bạn có thể tìm thấy tùy chọn **Quyên góp** trong menu Công cụ NVDA (menu phụ Vision Assistant) hoặc trong quá trình thiết lập sau khi cài đặt._
 
 ---
+
+## Changes for 2027.01.01
+
+- **Extended Gemini Voice Library**: Added support for fetching and caching Gemini's prebuilt voice library (over 2,150 voices across 53 languages) with language and keyword filtering in Document settings, and integrated it across Live Assistant, Live Document Reader, Document Reader, Media Narration, and Quick Settings.
+- **Gửi Ảnh chụp màn hình vào Trò chuyện (`Shift+O`)**: Đã thêm `Shift+O` vào Lớp Lệnh (`NVDA+Shift+V`) để chụp màn hình hiện tại và đính kèm vào cuộc trò chuyện đang hoạt động hoặc được gọi lại (bao gồm Cả Lệnh nhắc Tùy chỉnh)—tự động gửi lệnh nhắc **Tiếp theo về Ảnh chụp màn hình Trò chuyện** có thể chỉnh sửa và tuân thủ **Đầu ra Trực tiếp (Không có Cửa sổ Trò chuyện)**—hoặc bắt đầu một cuộc trò chuyện mới với ảnh chụp màn hình được đính kèm nếu chưa có cuộc trò chuyện nào. (Đã di chuyển **Quan sát Xung quanh** từ `Shift+O` sang `Control+O`.)
+- **Clipboard Image Paste in Chat (`Ctrl+V`)**: Pressing `Ctrl+V` in the chat input box now attaches clipboard bitmaps or copied image files directly to your message.
+- **Image Downscaling for Local Custom AI**: Added a setting under Custom provider options (enabled by default for `localhost` / `127.0.0.1` endpoints) to downscale images to a selectable maximum resolution (`1024px` to `432px`) across vision, custom prompts, CAPTCHA, and chat requests.
+- **Updated Live & Dictation Default Models (`gemini-live-1`, `gemini-live-duplex-1`, `gemini-transcribe-live-1`)**: Updated the default Live model to `gemini-live-1` and default Live Dictation model to `gemini-transcribe-live-1`, and added Live Interactions API support (with key rotation) for `gemini-live-duplex-1` full-duplex audio and video sessions.
+- **Live Translation Model Routing**: Added a **Live Translation Model** selector to **Advanced Model Routing** and **Quick Settings** for configuring the model used in live voice translation and Ambient Observer audio translation.
+- **Searchable PDF Export in Document Reader**: Added **PDF File (`*.pdf`)** as an export format in the Document Reader and Live Document Reader save dialogs, generating clean, searchable text-based PDFs from the recognized Markdown content.
+- **Expanded AI Providers (OpenRouter, Claude, DeepSeek, Ollama Cloud, Qwen, Zhipu AI, Kimi, SiliconFlow, Baichuan, Hunyuan)**: Added 10 new OpenAI-compatible AI providers—including OpenRouter with native PDF (`type: "file"`) and audio (`input_audio`) support—along with smart Quick Settings filtering for non-Gemini providers and non-blocking model list loading.
 
 ## Changes for 2026.12.03
 

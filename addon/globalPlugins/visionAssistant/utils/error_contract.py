@@ -27,9 +27,6 @@ _DAILY_QUOTA_KEYWORDS = (
 
 _HARD_ERROR_KEYWORDS = ("bad request", "forbidden", "blocked")
 
-# HTTP status codes must appear as standalone numbers. A plain substring test
-# would also match numbers inside quota messages, such as "retry in 32.500s"
-# or "limit: 1500".
 _HARD_ERROR_CODES_RE = re.compile(r"(?<![\d.])40[03](?![\d.])")
 _SERVER_BUSY_CODES_RE = re.compile(r"(?<![\d.])50[0234](?![\d.])")
 
@@ -113,8 +110,6 @@ def is_server_busy_error(err_msg):
 	if not err_msg:
 		return False
 	err_lower = str(err_msg).lower()
-	# A quota or rate-limit error belongs to one key: the caller must rotate to
-	# the next key instead of treating the whole service as busy.
 	if any(x in err_lower for x in _KEY_EXHAUSTED_KEYWORDS):
 		return False
 	return any(x in err_lower for x in _SERVER_BUSY_KEYWORDS) or bool(_SERVER_BUSY_CODES_RE.search(err_lower))

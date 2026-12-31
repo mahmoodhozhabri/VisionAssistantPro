@@ -71,7 +71,7 @@ def live_thinking_level(model, level):
 
 def live_resumption_supported(model):
 	low = (model or "").lower()
-	return low.startswith(LIVE_MODEL_38) or low.startswith(LIVE_MODEL_4)
+	return low.startswith(LIVE_MODEL_38) or low.startswith(LIVE_MODEL_4) or low.startswith("gemini-live-")
 
 
 def live_thinking_choices(model):
@@ -81,25 +81,41 @@ def live_thinking_choices(model):
 	return choices
 
 
-def resolve_live_model():
+def _resolve_live_routing_model(suffix, default_model):
 	conf = nvda_config.conf["VisionAssistant"]
 	provider = conf.get("active_provider") or "gemini"
 	model = ""
 	if conf.get("advanced_model_routing", False):
-		model = conf.get(f"{provider}_live_model", "").strip()
+		model = conf.get(f"{provider}_{suffix}", "").strip()
 	if (
 		not model
 		or model.lower() in ("", "auto", "default")
 		or "auto" in model.lower()
 		or "default" in model.lower()
 	):
-		return vision_config.DEFAULT_LIVE_MODEL
+		return default_model
 	if "live" not in model.lower() and "native" not in model.lower():
 		log.warning(
-			f"Live: selected model '{model}' is not a Live model; using '{vision_config.DEFAULT_LIVE_MODEL}'.",
+			f"Live: selected model '{model}' is not a Live model; using '{default_model}'.",
 		)
+		return default_model
+	if suffix == "live_translate_model" and "translate" not in model.lower():
+		log.warning(
+			f"Live: selected model '{model}' is not a Live Translate model; using '{default_model}'.",
+		)
+		return default_model
+	return model
+
+
+def resolve_live_model(allow_duplex=True):
+	model = _resolve_live_routing_model("live_model", vision_config.DEFAULT_LIVE_MODEL)
+	if not allow_duplex and "duplex" in (model or "").lower():
 		return vision_config.DEFAULT_LIVE_MODEL
 	return model
+
+
+def resolve_live_translate_model():
+	return _resolve_live_routing_model("live_translate_model", vision_config.DEFAULT_LIVE_TRANSLATE_MODEL)
 
 
 # Proxy / HTTP helpers
@@ -471,7 +487,25 @@ def test_proxy_connection(
 		}
 		if p_lower == "gemini":
 			probe_url = f"{base_url}/v1beta/models?key={api_key}"
-		elif p_lower in ("openai", "mistral", "groq", "minimax", "custom"):
+		elif p_lower == "zhipu":
+			probe_url = f"{base_url}/api/paas/v4/models" if "/v4" not in base_url else f"{base_url}/models"
+			headers["Authorization"] = f"Bearer {api_key}"
+		elif p_lower in (
+			"openai",
+			"claude",
+			"openrouter",
+			"deepseek",
+			"mistral",
+			"groq",
+			"ollama",
+			"qwen",
+			"kimi",
+			"siliconflow",
+			"baichuan",
+			"hunyuan",
+			"minimax",
+			"custom",
+		):
 			probe_url = f"{base_url}/v1/models"
 			headers["Authorization"] = f"Bearer {api_key}"
 		else:
@@ -807,21 +841,72 @@ def get_twitter_download_link(tweet_url):
 	return None
 
 
-def get_instagram_download_link(insta_url):
-	try:
-		parsed = urlparse(insta_url)
-		m = re.search(r"/(reel|p|tv)/([A-Za-z0-9_-]+)", parsed.path)
-		if m:
-			embed_url = f"https://www.instagram.com/{m.group(1)}/{m.group(2)}/embed/"
-		else:
-			clean_path = parsed.path.rstrip("/") + "/embed/"
-			embed_url = f"https://www.instagram.com{clean_path}"
+def _extract_og_video_url(html, base_url):
+	matches = re.findall(
+		r'<meta[^>]+property=["\']og:video(?::secure_url|:url)?["\'][^>]+content=["\']([^"\']+)["\']',
+		html,
+		re.I,
+	)
+	if not matches:
+		matches = re.findall(
+			r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:video(?::secure_url|:url)?["\']',
+			html,
+			re.I,
+		)
+	if matches:
+		raw = matches[0].replace("&amp;", "&")
+		return urllib.parse.urljoin(base_url, raw)
+	return None
 
-		headers = {
-			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-		}
-		opener = get_proxy_opener()
-		req = request.Request(embed_url, headers=headers)
+
+def get_instagram_download_link(insta_url):
+	parsed = urlparse(insta_url)
+	m = re.search(r"/(reel|p|tv)/([A-Za-z0-9_-]+)", parsed.path)
+	if m:
+		subpath = f"/{m.group(1)}/{m.group(2)}/"
+	else:
+		subpath = parsed.path.rstrip("/") + "/"
+
+	bot_headers = {
+		"User-Agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+	}
+	browser_headers = {
+		"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+	}
+
+	for host in ("kkinstagram.com", "eeinstagram.com", "zzinstagram.com"):
+		proxy_url = f"https://{host}{subpath}"
+		try:
+			opener = get_proxy_opener(proxy_url)
+			req = request.Request(proxy_url, headers=bot_headers)
+			with opener.open(req, timeout=15) as res:
+				ct = (res.headers.get("Content-Type") or "").lower()
+				if "video" in ct:
+					final_url = res.geturl()
+					if final_url.startswith("http"):
+						return final_url
+				html = res.read(200000).decode("utf-8", errors="ignore")
+			og_url = _extract_og_video_url(html, proxy_url)
+			if og_url and og_url.startswith("http"):
+				og_host = urlparse(og_url).netloc.lower()
+				if og_host in ("kkinstagram.com", "eeinstagram.com", "zzinstagram.com"):
+					try:
+						v_opener = get_proxy_opener(og_url)
+						with v_opener.open(request.Request(og_url, headers=bot_headers), timeout=15) as vres:
+							vct = (vres.headers.get("Content-Type") or "").lower()
+							if "video" in vct and vres.geturl().startswith("http"):
+								return vres.geturl()
+					except Exception as ve:
+						log.debug(f"Instagram proxy video resolve failed ({host}): {ve}")
+				else:
+					return og_url
+		except Exception as e:
+			log.debug(f"Instagram fallback {host} failed: {e}")
+
+	try:
+		embed_url = f"https://www.instagram.com{subpath}embed/"
+		opener = get_proxy_opener(embed_url)
+		req = request.Request(embed_url, headers=browser_headers)
 		with opener.open(req, timeout=15) as res:
 			html = res.read().decode("utf-8", errors="ignore")
 
@@ -1137,7 +1222,7 @@ class ProgressFileReader:
 	def __iter__(self):
 		self.bytes_read = 0
 		self.last_reported_percent = 0
-		self.last_reported_time = 0.0
+		self.last_reported_time = time.time()
 		return self._generator()
 
 	def _generator(self):
@@ -1153,7 +1238,12 @@ class ProgressFileReader:
 				self.bytes_read += len(chunk)
 				if self.total_size > 0:
 					percent = int((self.bytes_read / self.total_size) * 100)
-					if percent >= self.last_reported_percent + 10:
+					if percent >= 100 and self.last_reported_percent < 100:
+						self.last_reported_percent = 100
+						self.last_reported_time = time.time()
+						if self.callback:
+							self.callback(100)
+					elif percent >= self.last_reported_percent + 10:
 						now = time.time()
 						if now - self.last_reported_time >= 1.5:
 							self.last_reported_percent = (percent // 10) * 10

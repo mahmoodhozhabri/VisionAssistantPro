@@ -806,7 +806,9 @@ class OperatorCaptchaMixin:
 					if dlg.ShowModal() == wx.ID_OK:
 						if dlg.action_type == "delete":
 							for k in dlg.target_keys:
-								del self.labels_cache[uniqueId][k]
+								self.labels_cache[uniqueId].pop(k, None)
+							if not self.labels_cache[uniqueId]:
+								del self.labels_cache[uniqueId]
 						elif dlg.action_type == "rename":
 							self.labels_cache[uniqueId][dlg.target_keys[0]] = dlg.new_name
 						elif dlg.action_type == "rescan":
@@ -826,8 +828,10 @@ class OperatorCaptchaMixin:
 
 	def _save_all_labels(self):
 		try:
+			cleaned = {k: v for k, v in self.labels_cache.items() if v}
+			self.labels_cache = cleaned
 			with open(vision_config.LABELS_FILE, "w", encoding="utf-8") as f:
-				json.dump(self.labels_cache, f, ensure_ascii=False, indent=4)
+				json.dump(cleaned, f, ensure_ascii=False, indent=4)
 		except Exception as e:
 			log.warning(f"Save labels failed: {e}")
 

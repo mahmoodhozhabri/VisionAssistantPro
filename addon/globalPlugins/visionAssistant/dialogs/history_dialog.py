@@ -138,8 +138,6 @@ class HistoryDialog(wx.Dialog):
 			btn_sizer.Add(btn, 0, wx.RIGHT | wx.TOP, 5)
 		main_sizer.Add(btn_sizer, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
 
-		# This dialog is modeless: a Cancel button or Close() only hides it by
-		# default, which leaves a hidden window that the opener keeps raising.
 		close_btn.Bind(wx.EVT_BUTTON, lambda evt: self.Close())
 		self.Bind(wx.EVT_CLOSE, self._on_close_window)
 
@@ -399,8 +397,6 @@ class RecentDocumentsDialog(wx.Dialog):
 			btn_sizer.Add(btn, 0, wx.RIGHT | wx.TOP, 5)
 		main_sizer.Add(btn_sizer, 0, wx.ALIGN_RIGHT | wx.ALL, 10)
 
-		# This dialog is modeless: a Cancel button or Close() only hides it by
-		# default, which leaves a hidden window that the opener keeps raising.
 		close_btn.Bind(wx.EVT_BUTTON, lambda evt: self.Close())
 		self.Bind(wx.EVT_CLOSE, self._on_close_window)
 

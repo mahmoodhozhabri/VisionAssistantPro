@@ -5,10 +5,11 @@ import json
 import logging
 import re
 import time
+import datetime
 import threading
 import hashlib
 import base64
-from urllib import request, error
+from urllib import request, error, parse
 
 import addonHandler
 import config as nvda_config
@@ -288,8 +289,11 @@ class GeminiHandler:
 			adv = ""
 			if task == "video":
 				adv = nvda_config.conf["VisionAssistant"].get("gemini_video_model", "").strip()
-			elif task == "ocr":
-				adv = nvda_config.conf["VisionAssistant"].get("gemini_ocr_model", "").strip()
+			elif task in ("ocr", "vision"):
+				adv = (
+					(nvda_config.conf["VisionAssistant"].get("gemini_vision_model", "").strip() if task == "vision" else "")
+					or nvda_config.conf["VisionAssistant"].get("gemini_ocr_model", "").strip()
+				)
 			elif task == "stt":
 				adv = nvda_config.conf["VisionAssistant"].get("gemini_stt_model", "").strip()
 			elif task == "tts":
@@ -312,10 +316,6 @@ class GeminiHandler:
 
 		return model
 
-	# The ban list is changed from worker threads but NVDA's config may only be
-	# written on the main thread. Every change is made under one lock on the
-	# newest copy (the one still waiting to be written, if any), so two changes
-	# made before the main thread runs can no longer overwrite each other.
 	_banned_lock = threading.Lock()
 	_banned_pending = None
 	_banned_flush_scheduled = False
@@ -380,10 +380,17 @@ class GeminiHandler:
 		if minutes is not None:
 			reset_ts = now + (minutes * 60)
 		else:
-			gm = time.gmtime(now)
-			seconds_since_midnight = gm.tm_hour * 3600 + gm.tm_min * 60 + gm.tm_sec
-			midnight_utc = now - seconds_since_midnight
-			reset_ts = midnight_utc + 24 * 3600
+			try:
+				from zoneinfo import ZoneInfo
+
+				pt_tz = ZoneInfo("America/Los_Angeles")
+			except Exception:
+				pt_tz = datetime.timezone(datetime.timedelta(hours=-8))
+			dt_pt = datetime.datetime.fromtimestamp(now, tz=pt_tz)
+			next_midnight_pt = (dt_pt + datetime.timedelta(days=1)).replace(
+				hour=0, minute=0, second=0, microsecond=0
+			)
+			reset_ts = next_midnight_pt.timestamp()
 
 		if model is None:
 			model = GeminiHandler._get_current_model_for_ban(task=task)
@@ -539,10 +546,6 @@ class GeminiHandler:
 				model_for_ban = GeminiHandler._get_current_model_for_ban(task=task)
 				if is_daily or is_fatal_error:
 					GeminiHandler._ban_key(key, model=model_for_ban, task=task)
-				elif error_contract.is_key_exhausted_error(err_msg):
-					n_keys = len(GeminiHandler._get_api_keys(task=task))
-					if n_keys > 1:
-						GeminiHandler._ban_key(key, minutes=5, model=model_for_ban, task=task)
 			raise e
 
 	@staticmethod
@@ -655,11 +658,7 @@ class GeminiHandler:
 						is_retryable = False
 					else:
 						n_keys = len(GeminiHandler._get_api_keys(task=task))
-						if n_keys > 1:
-							GeminiHandler._ban_key(key, minutes=5, model=used_model, task=task)
-							is_retryable = False
-						else:
-							is_retryable = True
+						is_retryable = n_keys <= 1
 				elif (
 					"high demand" in err_msg_lower or "exhausted" in err_msg_lower or "quota" in err_msg_lower
 				):
@@ -671,11 +670,7 @@ class GeminiHandler:
 						is_retryable = False
 					else:
 						n_keys = len(GeminiHandler._get_api_keys(task=task))
-						if n_keys > 1 and error_contract.is_key_exhausted_error(err_msg_lower):
-							GeminiHandler._ban_key(key, minutes=5, model=used_model, task=task)
-							is_retryable = False
-						else:
-							is_retryable = True
+						is_retryable = not (n_keys > 1 and error_contract.is_key_exhausted_error(err_msg_lower))
 
 				if delay_sec is not None and delay_sec > 0 and is_retryable:
 					n_keys = len(GeminiHandler._get_api_keys())
@@ -762,6 +757,8 @@ class GeminiHandler:
 			if not model:
 				if nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
 					model = nvda_config.conf["VisionAssistant"].get(f"gemini_{task}_model", "").strip()
+					if not model and task == "vision":
+						model = nvda_config.conf["VisionAssistant"].get("gemini_ocr_model", "").strip()
 				if not model:
 					model = nvda_config.conf["VisionAssistant"].get("model_name", "gemini-flash-latest").strip()
 			if not model or model.lower() in ("default", "auto", ""):
@@ -1777,12 +1774,10 @@ class GeminiHandler:
 						GeminiHandler._ban_key(key, minutes=cooldown_min, model=v_model, task="video")
 						break
 
-					if is_key_exhausted:
+					if is_key_exhausted and num_keys > 1:
 						log.warning(
 							f"Video task: Key index {idx} exhausted without retry delay ({err_msg}). Rotating key..."
 						)
-						if num_keys > 1:
-							GeminiHandler._ban_key(key, minutes=5, model=v_model, task="video")
 						break
 
 					if report_callback:
@@ -1836,3 +1831,122 @@ class GeminiHandler:
 			else ("ERROR:" + _("All API keys failed or daily quota exhausted."))
 		)
 		return final_err, None, None
+
+	_cached_voice_records = None
+	_cached_voice_mtime = None
+
+	@staticmethod
+	def format_voice_label(record):
+		if isinstance(record, (list, tuple)):
+			return f"{record[0]} - {record[1]}"
+		vid = record.get("id", "")
+		name = record.get("display_name") or vid
+		meta = []
+		if record.get("language_code"):
+			meta.append(record["language_code"])
+		if record.get("gender"):
+			meta.append(record["gender"])
+		if record.get("pitch"):
+			meta.append(record["pitch"])
+		label = f"{name} ({', '.join(meta)})" if meta else name
+		if record.get("persona"):
+			label = f"{label} - {record['persona']}"
+		elif record.get("description"):
+			label = f"{label} - {record['description']}"
+		return label
+
+	@staticmethod
+	def get_voice_records():
+		cache_file = getattr(vision_config, "GEMINI_VOICES_CACHE_FILE", "")
+		if cache_file and os.path.exists(cache_file):
+			try:
+				mtime = os.path.getmtime(cache_file)
+				if (
+					GeminiHandler._cached_voice_records is not None
+					and GeminiHandler._cached_voice_mtime == mtime
+				):
+					return GeminiHandler._cached_voice_records
+				with open(cache_file, "r", encoding="utf-8") as f:
+					data = json.load(f)
+				if isinstance(data, list) and data:
+					GeminiHandler._cached_voice_records = data
+					GeminiHandler._cached_voice_mtime = mtime
+					return data
+			except Exception as e:
+				log.warning(f"Failed to read Gemini voices cache: {e}")
+
+		return [
+			{
+				"id": v[0],
+				"display_name": v[0],
+				"language_code": "",
+				"accent": "",
+				"gender": "",
+				"pitch": "",
+				"persona": v[1],
+				"description": v[1],
+			}
+			for v in vision_config.GEMINI_VOICES
+		]
+
+	@staticmethod
+	def get_voices():
+		records = GeminiHandler.get_voice_records()
+		if len(records) == len(vision_config.GEMINI_VOICES) and not records[0].get("language_code"):
+			return vision_config.GEMINI_VOICES
+		return [(r["id"], GeminiHandler.format_voice_label(r)) for r in records if r.get("id")]
+
+	@staticmethod
+	def fetch_voices(key=None):
+		from ..core import AIHandler
+
+		if not key:
+			keys = GeminiHandler._get_api_keys(task="tts")
+			if not keys:
+				return None
+			key = keys[0]
+
+		base_url = re.sub(r"/(v1|v1beta|v1alpha)$", "", AIHandler.get_base_url("gemini").rstrip("/"), flags=re.IGNORECASE)
+		opener = get_proxy_opener()
+		voices = []
+		page_token = None
+
+		while True:
+			raw_url = f"{base_url}/v1beta/voices?type=prebuilt&pageSize=500"
+			if page_token:
+				raw_url += f"&pageToken={parse.quote(page_token)}"
+			url, headers = _apply_api_key(raw_url, key)
+			req = request.Request(url, headers=headers)
+			with opener.open(req, timeout=20) as resp:
+				data = json.loads(resp.read().decode("utf-8"))
+			for v in data.get("voices", []):
+				vid = (v.get("id") or "").strip()
+				if not vid:
+					continue
+				voices.append(
+					{
+						"id": vid,
+						"display_name": (v.get("display_name") or v.get("displayName") or vid).strip(),
+						"language_code": (v.get("language_code") or v.get("languageCode") or "").strip(),
+						"accent": (v.get("accent") or "").strip(),
+						"gender": (v.get("gender") or "").strip(),
+						"pitch": (v.get("pitch") or "").strip(),
+						"persona": (v.get("persona") or "").strip(),
+						"description": (v.get("description") or "").strip(),
+					}
+				)
+			page_token = data.get("next_page_token") or data.get("nextPageToken")
+			if not page_token:
+				break
+
+		if voices:
+			cache_file = getattr(vision_config, "GEMINI_VOICES_CACHE_FILE", "")
+			if cache_file:
+				os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+				tmp_path = cache_file + ".tmp"
+				with open(tmp_path, "w", encoding="utf-8") as f:
+					json.dump(voices, f, ensure_ascii=False)
+				os.replace(tmp_path, cache_file)
+				GeminiHandler._cached_voice_records = voices
+				GeminiHandler._cached_voice_mtime = os.path.getmtime(cache_file)
+		return voices

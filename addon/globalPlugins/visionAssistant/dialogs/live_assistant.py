@@ -69,15 +69,22 @@ class LiveAssistantDialog(wx.Dialog):
 			wx.StaticText(panel, label=_("&TTS Voice:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5
 		)
 
-		self.voice_sel = wx.Choice(panel, choices=[f"{v[0]} - {v[1]}" for v in vision_config.GEMINI_VOICES])
+		from ..ai.core import AIHandler
+		from ..utils.system import populate_choice
+
+		gemini_voices = AIHandler.get_voices("gemini") or vision_config.GEMINI_VOICES
+		self.voice_sel = wx.Choice(panel)
 		curr_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
-		for i, v in enumerate(vision_config.GEMINI_VOICES):
+		sel_idx = 0
+		items = []
+		for i, v in enumerate(gemini_voices):
+			label = v[1] if v[0] in v[1] else f"{v[0]} - {v[1]}"
+			items.append((label, v[0]))
 			if v[0] == curr_voice:
-				self.voice_sel.SetSelection(i)
-				break
-		else:
-			if self.voice_sel.GetCount() > 0:
-				self.voice_sel.SetSelection(0)
+				sel_idx = i
+		populate_choice(self.voice_sel, items)
+		if self.voice_sel.GetCount() > 0:
+			self.voice_sel.SetSelection(sel_idx)
 
 		self.voice_sel.Bind(wx.EVT_CHOICE, self.on_voice_change)
 		hbox_voice.Add(self.voice_sel, 1, wx.EXPAND)
@@ -130,11 +137,12 @@ class LiveAssistantDialog(wx.Dialog):
 		sizer.Add(hbox_device, 0, wx.EXPAND | wx.ALL, 5)
 
 		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
+		has_ptt_key = bool(nvda_config.conf["VisionAssistant"].get("live_ptt_key", "").strip())
 		# Translators: Checkbox in the Live Assistant window to enable push-to-talk mode.
 		self.ptt_check = wx.CheckBox(panel, label=_("Push to &Talk"))
 		self.ptt_check.Value = ptt_enabled
 		self.ptt_check.Bind(wx.EVT_CHECKBOX, self.on_ptt_change)
-		self.ptt_check.Show(ptt_enabled)
+		self.ptt_check.Show(has_ptt_key)
 		sizer.Add(self.ptt_check, 0, wx.ALL, 5)
 
 		# Translators: Read-only label showing the assigned push-to-talk key in the Live Assistant window.
@@ -207,7 +215,9 @@ class LiveAssistantDialog(wx.Dialog):
 	def on_voice_change(self, event):
 		sel = self.voice_sel.GetSelection()
 		if sel != wx.NOT_FOUND:
-			nvda_config.conf["VisionAssistant"]["tts_voice"] = vision_config.GEMINI_VOICES[sel][0]
+			voice_id = self.voice_sel.GetClientData(sel)
+			if voice_id:
+				nvda_config.conf["VisionAssistant"]["tts_voice"] = voice_id
 			if self.is_active:
 				# Translators: Message shown in conversation log when voice is changed
 				self.append_line(_("--- Changing voice, reconnecting... ---"))
@@ -247,12 +257,16 @@ class LiveAssistantDialog(wx.Dialog):
 		if inst and getattr(inst, "live_session", None):
 			inst.live_session.set_push_to_talk(enabled)
 		self._update_ptt_key_label()
+		if hasattr(self, "panel"):
+			self.panel.Layout()
+		self.Layout()
 
 	def update_ptt_ui(self):
 		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
+		has_ptt_key = bool(nvda_config.conf["VisionAssistant"].get("live_ptt_key", "").strip())
 		if hasattr(self, "ptt_check"):
 			self.ptt_check.Value = ptt_enabled
-			self.ptt_check.Show(ptt_enabled)
+			self.ptt_check.Show(has_ptt_key)
 		self._update_ptt_key_label()
 		if hasattr(self, "panel"):
 			self.panel.Layout()

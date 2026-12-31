@@ -23,6 +23,7 @@ import addonHandler
 
 from .. import vision_config
 from ..vision_config import ADDON_NAME
+from ..utils.media_capture import resolve_live_translate_model
 from ..prompt_utils import apply_prompt_template, get_prompt_text
 from ..ai.core import AIHandler, is_ai_error, ai_error_message
 from ..utils.system import (
@@ -598,7 +599,7 @@ class AudioMixin:
 				log.debug(f"Duration probe failed: {e}")
 			log.debug(f"Live dubbing duration: {duration_sec:.1f}s")
 
-			model = "gemini-4-live-translate"
+			model = resolve_live_translate_model()
 			api_keys = AIHandler.get_keys("gemini")
 			if not api_keys:
 				# Translators: Error message when TTS is not supported by the provider

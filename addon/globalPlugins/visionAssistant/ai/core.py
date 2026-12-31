@@ -35,7 +35,24 @@ log = logging.getLogger(__name__)
 
 addonHandler.initTranslation()
 
-PROVIDERS = ("gemini", "openai", "mistral", "groq", "minimax", "custom")
+PROVIDERS = (
+	"gemini",
+	"openai",
+	"claude",
+	"openrouter",
+	"deepseek",
+	"mistral",
+	"groq",
+	"ollama",
+	"qwen",
+	"zhipu",
+	"kimi",
+	"siliconflow",
+	"baichuan",
+	"hunyuan",
+	"minimax",
+	"custom",
+)
 
 __all__ = [
 	"AIHandler",
@@ -115,23 +132,86 @@ class AIHandler:
 	@staticmethod
 	def is_tts_supported(provider=None):
 		p = provider if provider else nvda_config.conf["VisionAssistant"]["active_provider"]
-		return p in ["gemini", "openai", "minimax", "custom"]
+		return p in ["gemini", "openai", "openrouter", "minimax", "custom"]
 
 	@staticmethod
-	def get_voices(provider):
+	def _openrouter_tts_voices(tts_model=None):
+		if tts_model is None:
+			if nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
+				tts_model = nvda_config.conf["VisionAssistant"].get("openrouter_tts_model", "").strip()
+			if not tts_model:
+				tts_model = "google/gemini-3.8-flash-tts"
+		raw = nvda_config.conf["VisionAssistant"].get("openrouter_tts_voices", "")
+		if raw:
+			try:
+				v_map = json.loads(raw)
+				if isinstance(v_map, dict):
+					voices = v_map.get(tts_model)
+					if isinstance(voices, list) and voices:
+						return [(str(v), str(v)) for v in voices]
+			except Exception:
+				pass
+		return None
+
+	@staticmethod
+	def get_voices(provider, model=None):
 		if provider == "minimax":
 			return MinimaxHandler.get_voices()
-		if provider == "gemini":
+		if provider == "openrouter":
+			or_voices = AIHandler._openrouter_tts_voices(model)
+			if or_voices:
+				return or_voices
 			return vision_config.GEMINI_VOICES
+		if provider == "gemini":
+			from .providers.gemini import GeminiHandler
+
+			return GeminiHandler.get_voices()
 		if provider in ["openai", "custom"]:
 			return vision_config.OPENAI_VOICES
 		return []
+
+	@staticmethod
+	def _openrouter_modalities():
+		raw = nvda_config.conf["VisionAssistant"].get("openrouter_model_modalities", "")
+		if not raw:
+			return {}
+		try:
+			parsed = json.loads(raw)
+			return parsed if isinstance(parsed, dict) else {}
+		except Exception:
+			return {}
 
 	@staticmethod
 	def filter_models(provider, models_info, task="main"):
 		t = (task or "main").lower()
 		if t == "all":
 			return list(models_info)
+		if provider == "openrouter":
+			if t == "tts":
+				raw_tts = nvda_config.conf["VisionAssistant"].get("openrouter_tts_models_list", "")
+				if raw_tts:
+					tts_items = []
+					for item in raw_tts.split(","):
+						if "|" in item:
+							m_id, m_name = item.split("|", 1)
+							tts_items.append((m_id, m_name))
+					if tts_items:
+						return tts_items
+			if t in ("ocr", "vision", "operator", "stt"):
+				mod_map = AIHandler._openrouter_modalities()
+				if mod_map:
+					req_mod = "audio" if t == "stt" else "image"
+					filtered = [
+						(mid, mname)
+						for mid, mname in models_info
+						if (
+							req_mod in (mod_map.get(mid) or [])
+							or (req_mod == "image" and mid == "openrouter/free")
+						)
+						and (t != "stt" or not any(x in mid.lower() for x in ("lyria", "muse")))
+					]
+					if filtered:
+						return filtered
 		if provider != "gemini":
 			if t != "main":
 				return models_info
@@ -160,10 +240,25 @@ class AIHandler:
 					excluded = ["embed", "moderation"]
 					if any(x in mid or x in mname for x in excluded):
 						continue
+				elif provider in (
+					"openrouter",
+					"claude",
+					"deepseek",
+					"ollama",
+					"qwen",
+					"zhipu",
+					"kimi",
+					"siliconflow",
+					"baichuan",
+					"hunyuan",
+				):
+					excluded = ["embedding", "moderation"]
+					if any(x in mid or x in mname for x in excluded):
+						continue
 				filtered.append((mid_orig, mname_orig))
 			return filtered
 
-		if t == "live":
+		if t in ("live", "live_translate"):
 			filtered = []
 			for mid_orig, mname_orig in models_info:
 				mid = mid_orig.lower()
@@ -173,6 +268,10 @@ class AIHandler:
 					and "transcribe" not in mid
 					and not any(x in mid or x in mname for x in ["robotic", "lyria", "genie"])
 				):
+					if t == "live" and ("translate" in mid or "translate" in mname):
+						continue
+					if t == "live_translate" and "translate" not in mid and "translate" not in mname:
+						continue
 					filtered.append((mid_orig, mname_orig))
 			return filtered
 
@@ -282,15 +381,7 @@ class AIHandler:
 		except Exception as e:
 			log.warning(f"Proxy url parsing failed: {e}")
 
-		if provider == "gemini":
-			return proxy_url.rstrip("/") if proxy_url else vision_config.DEFAULT_API_URLS["gemini"]
-		elif provider == "openai":
-			return proxy_url.rstrip("/") if proxy_url else "https://api.openai.com"
-		elif provider == "mistral":
-			return proxy_url.rstrip("/") if proxy_url else "https://api.mistral.ai"
-		elif provider == "groq":
-			return proxy_url.rstrip("/") if proxy_url else "https://api.groq.com/openai"
-		elif provider == "minimax":
+		if provider == "minimax":
 			return (
 				proxy_url.rstrip("/")
 				if proxy_url
@@ -299,6 +390,9 @@ class AIHandler:
 				.strip()
 				or "https://api.minimax.io/v1"
 			)
+		default_url = vision_config.DEFAULT_API_URLS.get(provider, "")
+		if default_url:
+			return proxy_url.rstrip("/") if proxy_url else default_url
 		return ""
 
 	@staticmethod
@@ -328,6 +422,8 @@ class AIHandler:
 
 			if not model and nvda_config.conf["VisionAssistant"].get("advanced_model_routing", False):
 				model = nvda_config.conf["VisionAssistant"].get(f"{p}_{task_type}_model", "").strip()
+				if not model and task_type == "vision":
+					model = nvda_config.conf["VisionAssistant"].get(f"{p}_ocr_model", "").strip()
 
 			if not model:
 				if task_type == "live" and AIHandler.is_gemini():
@@ -391,7 +487,7 @@ class AIHandler:
 				return f"{clean_base}{v_tag}/models/{model}:generateContent"
 			return f"{clean_base}{v_tag}/interactions"
 
-		v1_base = base if "/v1" in base.lower() else f"{base}/v1"
+		v1_base = base if re.search(r"/v\d+(?:/|$)", base.lower()) else f"{base}/v1"
 		if task_type == "models":
 			return f"{v1_base}/models"
 		if task_type in ["chat", "vision", "ocr", "operator"]:
@@ -402,6 +498,8 @@ class AIHandler:
 			return f"{v1_base}/audio/transcriptions"
 		if task_type == "tts":
 			return f"{v1_base}/audio/speech"
+		if task_type == "tts_models":
+			return f"{v1_base}/audio/speech/models"
 		return v1_base
 
 	@staticmethod
@@ -450,6 +548,9 @@ class AIHandler:
 
 			if not is_gemini_logic and key:
 				req.add_header("Authorization", f"Bearer {key}")
+			if p == "openrouter":
+				req.add_header("HTTP-Referer", "https://github.com/mahmoodhozhabri/VisionAssistantPro")
+				req.add_header("X-Title", "Vision Assistant Pro")
 
 			with proxy_opener.open(req, timeout=15) as r:
 				res_body = r.read().decode("utf-8")
@@ -457,10 +558,57 @@ class AIHandler:
 				models_info = []
 
 				if "data" in data and isinstance(data["data"], list):
+					modalities_map = {}
 					for m in data["data"]:
 						m_id = m.get("id")
 						if m_id:
 							models_info.append((m_id, m_id))
+							if p == "openrouter":
+								mods = (m.get("architecture") or {}).get("input_modalities")
+								if isinstance(mods, list):
+									modalities_map[m_id] = [str(x).lower() for x in mods]
+					if p == "openrouter" and modalities_map:
+						nvda_config.conf["VisionAssistant"]["openrouter_model_modalities"] = json.dumps(modalities_map)
+					if p == "openrouter":
+						try:
+							tts_url = AIHandler.get_endpoint("tts_models")
+							tts_req = request.Request(tts_url, method="GET")
+							tts_req.add_header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+							tts_req.add_header("Accept", "application/json")
+							tts_req.add_header("HTTP-Referer", "https://github.com/mahmoodhozhabri/VisionAssistantPro")
+							tts_req.add_header("X-Title", "Vision Assistant Pro")
+							if key:
+								tts_req.add_header("Authorization", f"Bearer {key}")
+							with proxy_opener.open(tts_req, timeout=15) as tr:
+								tts_data = json.loads(tr.read().decode("utf-8"))
+							tts_parts = []
+							tts_voices_map = {}
+							for tm in tts_data.get("data", []) or []:
+								tm_id = tm.get("id")
+								if tm_id:
+									tm_name = str(tm.get("name") or tm_id).replace(",", " ").replace("|", "-")
+									tts_parts.append(f"{str(tm_id).replace(',', ' ').replace('|', '-')}|{tm_name}")
+									v_list = []
+									for ep in tm.get("endpoints") or []:
+										if not isinstance(ep, dict):
+											continue
+										for om in ep.get("output_modalities") or []:
+											if not isinstance(om, dict):
+												continue
+											v_param = (om.get("supported_parameters") or {}).get("voice") or {}
+											if v_param.get("type") == "enum" and isinstance(v_param.get("values"), list):
+												for v in v_param["values"]:
+													vs = str(v).strip()
+													if vs and vs not in v_list:
+														v_list.append(vs)
+									if v_list:
+										tts_voices_map[tm_id] = v_list
+							if tts_parts:
+								nvda_config.conf["VisionAssistant"]["openrouter_tts_models_list"] = ",".join(tts_parts)
+							if tts_voices_map:
+								nvda_config.conf["VisionAssistant"]["openrouter_tts_voices"] = json.dumps(tts_voices_map)
+						except Exception as te:
+							log.debug(f"Fetch OpenRouter TTS models failed: {te}")
 				elif "models" in data and isinstance(data["models"], list):
 					for m in data["models"]:
 						full_name = m.get("name", "")

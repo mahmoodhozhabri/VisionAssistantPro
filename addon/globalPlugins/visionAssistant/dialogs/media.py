@@ -218,8 +218,9 @@ class AmbientStartDialog(wx.Dialog):
 		# Translators: Checkbox to enable Push to Talk for the webcam Live Assistant session started by the observer.
 		self.chk_ptt = wx.CheckBox(self, label=_("Ask questions with Push to Talk"))
 		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
+		has_ptt_key = bool(nvda_config.conf["VisionAssistant"].get("live_ptt_key", "").strip())
 		self.chk_ptt.SetValue(bool(initial_ptt and ptt_enabled))
-		self.chk_ptt.Show(initial_mode == "webcam" and ptt_enabled)
+		self.chk_ptt.Show(initial_mode == "webcam" and has_ptt_key)
 		sizer.Add(self.chk_ptt, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 15)
 
 		# Translators: Title for the audio ducking prompt.
@@ -265,9 +266,9 @@ class AmbientStartDialog(wx.Dialog):
 		self.cmb_context.Show(not needs_audio)
 		self.lbl_style.Show(not needs_audio)
 		self.cmb_style.Show(not needs_audio)
-		ptt_enabled = bool(nvda_config.conf["VisionAssistant"].get("live_push_to_talk", False))
-		self.chk_ptt.Show(mode == "webcam" and ptt_enabled)
-		if not ptt_enabled:
+		has_ptt_key = bool(nvda_config.conf["VisionAssistant"].get("live_ptt_key", "").strip())
+		self.chk_ptt.Show(mode == "webcam" and has_ptt_key)
+		if not has_ptt_key:
 			self.chk_ptt.SetValue(False)
 		self.chk_ducking.Show(mode in ("audio", "screen"))
 		is_webcam = mode == "webcam"
@@ -1025,12 +1026,21 @@ class VideoSRTProgressDialog(wx.Dialog):
 		self.lbl_gemini_voice = wx.StaticText(self, label=_("Gemini Voice:"))
 		self.hbox_gemini_voice.Add(self.lbl_gemini_voice, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
 
-		gemini_choices = [f"{v[0]} ({v[1]})" for v in vision_config.GEMINI_VOICES]
-		self.gemini_voice_sel = wx.Choice(self, choices=gemini_choices)
-		self.hbox_gemini_voice.Add(self.gemini_voice_sel, 1, wx.EXPAND)
+		from ..ai.core import AIHandler
+		from ..utils.system import populate_choice
 
+		gemini_voices = AIHandler.get_voices("gemini") or vision_config.GEMINI_VOICES
+		self.gemini_voice_sel = wx.Choice(self)
 		curr_g_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
-		g_idx = next((i for i, v in enumerate(vision_config.GEMINI_VOICES) if v[0] == curr_g_voice), 0)
+		g_idx = 0
+		items = []
+		for i, v in enumerate(gemini_voices):
+			label = v[1] if v[0] in v[1] else f"{v[0]} ({v[1]})"
+			items.append((label, v[0]))
+			if v[0] == curr_g_voice:
+				g_idx = i
+		populate_choice(self.gemini_voice_sel, items)
+		self.hbox_gemini_voice.Add(self.gemini_voice_sel, 1, wx.EXPAND)
 		if self.gemini_voice_sel.GetCount() > 0:
 			self.gemini_voice_sel.SetSelection(g_idx)
 
@@ -1647,7 +1657,7 @@ class VideoSRTProgressDialog(wx.Dialog):
 		if voice_id == "gemini_tts":
 			g_sel = self.gemini_voice_sel.GetSelection()
 			if g_sel != wx.NOT_FOUND:
-				gemini_voice = vision_config.GEMINI_VOICES[g_sel][0]
+				gemini_voice = self.gemini_voice_sel.GetClientData(g_sel) or vision_config.GEMINI_VOICES[0][0]
 				nvda_config.conf["VisionAssistant"]["tts_voice"] = gemini_voice
 
 		espeak_variant = ""

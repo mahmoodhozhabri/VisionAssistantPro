@@ -34,6 +34,8 @@ from ..utils.system import (
 	get_file_path,
 	is_rtl_text,
 	markdown_to_html,
+	build_document_export_html,
+	write_html_to_pdf,
 	_is_failed_ocr_page,
 	OCRProgressStore,
 	ocr_cache_key,
@@ -95,7 +97,6 @@ class ChatDialog(wx.Dialog):
 		threading.Thread(target=self.init_upload, daemon=True).start()
 
 	def _on_char_hook(self, event):
-		# There is no Cancel button, so wx does not map Escape to closing.
 		if event.GetKeyCode() == wx.WXK_ESCAPE:
 			self.Close()
 			return
@@ -625,9 +626,13 @@ class DocumentViewerDialog(wx.Dialog):
 			voices = AIHandler.get_voices(p_name) or (
 				vision_config.OPENAI_VOICES if p_name in ["openai", "custom"] else vision_config.GEMINI_VOICES
 			)
+			from ..utils.system import populate_choice
+
 			self.voice_sel = wx.Choice(panel)
-			for v in voices:
-				self.voice_sel.Append(f"{v[0]} - {v[1]}", v[0])
+			populate_choice(
+				self.voice_sel,
+				[(v[1] if v[0] in v[1] else f"{v[0]} - {v[1]}", v[0]) for v in voices],
+			)
 			curr_voice = nvda_config.conf["VisionAssistant"]["tts_voice"]
 			try:
 				v_idx = next(i for i, v in enumerate(voices) if v[0] == curr_voice)
@@ -748,7 +753,6 @@ class DocumentViewerDialog(wx.Dialog):
 		self.txt_content.SetFocus()
 
 	def _on_char_hook(self, event):
-		# The Close button uses wx.ID_CLOSE, so wx does not map Escape to it.
 		if event.GetKeyCode() == wx.WXK_ESCAPE:
 			self.Close()
 			return
@@ -867,11 +871,6 @@ class DocumentViewerDialog(wx.Dialog):
 
 		if self.page_cache:
 			self._save_doc_progress()
-		if plugin_state.plugin_instance:
-			# Translators: Message reported when extracting text from a file
-			plugin_state.plugin_instance.current_status = _("Extracting Text...")
-			plugin_state.speak_status(plugin_state.plugin_instance.current_status)
-
 		p = nvda_config.conf["VisionAssistant"]["active_provider"]
 		engine = nvda_config.conf["VisionAssistant"]["ocr_engine"]
 		log.info(
@@ -880,10 +879,26 @@ class DocumentViewerDialog(wx.Dialog):
 
 		self._is_scanning = True
 		if engine == "gemini" and AIHandler.is_gemini() and not self.is_text_doc:
+			if plugin_state.plugin_instance:
+				# Translators: Message reported when extracting text from a file
+				plugin_state.plugin_instance.current_status = _("Extracting Text...")
+				plugin_state.speak_status(plugin_state.plugin_instance.current_status)
 			threading.Thread(target=self.gemini_scan_batch_thread, daemon=True).start()
 		elif engine == "gemini" and p == "mistral" and not self.is_text_doc:
+			if plugin_state.plugin_instance:
+				# Translators: Message reported when extracting text from a file
+				plugin_state.plugin_instance.current_status = _("Extracting Text...")
+				plugin_state.speak_status(plugin_state.plugin_instance.current_status)
 			threading.Thread(target=self.mistral_scan_batch_thread, daemon=True).start()
 		else:
+			if plugin_state.plugin_instance:
+				# Translators: Status message showing page-by-page progress during file OCR.
+				progress_msg = _("Processing page {current} of {total}...").format(
+					current=min(self.range_count, len(self.page_cache) + 1),
+					total=self.range_count,
+				)
+				plugin_state.plugin_instance.current_status = progress_msg
+				plugin_state.speak_status(progress_msg)
 			for i in range(self.start_page, self.end_page + 1):
 				if i in self.page_cache:
 					continue
@@ -933,7 +948,7 @@ class DocumentViewerDialog(wx.Dialog):
 			completed = len(self.page_cache)
 			# Translators: Status message showing page-by-page progress during file OCR.
 			progress_msg = _("Processing page {current} of {total}...").format(
-				current=completed, total=self.range_count
+				current=completed + 1, total=self.range_count
 			)
 			plugin_state.plugin_instance.current_status = progress_msg
 
@@ -1604,7 +1619,7 @@ class DocumentViewerDialog(wx.Dialog):
 				voice = self.voice_sel.GetClientData(sel)
 		if not voice:
 			voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
-		gemini_voices = {v[0] for v in vision_config.GEMINI_VOICES}
+		gemini_voices = {v[0] for v in (AIHandler.get_voices("gemini") or vision_config.GEMINI_VOICES)}
 		if voice not in gemini_voices:
 			voice = "Puck"
 
@@ -1612,8 +1627,6 @@ class DocumentViewerDialog(wx.Dialog):
 		# Translators: Button in the document reader to pause live AI reading.
 		self.btn_live_play.SetLabel(_("Pause (Alt+P)"))
 		self.btn_live_stop.Enable()
-		# Each playback gets its own stop event. Clearing the shared one would
-		# wake up a reader thread that is still finishing the previous playback.
 		stop_event = threading.Event()
 		self._live_stop_event = stop_event
 		self._live_pause_event.set()
@@ -1715,7 +1728,9 @@ class DocumentViewerDialog(wx.Dialog):
 			self.btn_live_play.SetLabel(_("Play with Gemini Live (Alt+P)"))
 			self.btn_live_stop.Disable()
 
-	def _live_read_loop(self, voice, start_page, stop_event):
+	def _live_read_loop(self, voice, start_page, stop_event=None):
+		if stop_event is None:
+			stop_event = self._live_stop_event
 		tts = GeminiLiveTTS(voice=voice)
 		self._live_tts = tts
 		cur_p = start_page
@@ -1887,7 +1902,6 @@ class DocumentViewerDialog(wx.Dialog):
 	def _on_live_finished(self, stop_event=None):
 		if getattr(self, "abort", False):
 			return
-		# A reader thread from an earlier playback must not stop the current one.
 		if stop_event is not None and stop_event is not self._live_stop_event:
 			return
 		if self._live_state != self.LIVE_STATE_IDLE:
@@ -2221,7 +2235,7 @@ class DocumentViewerDialog(wx.Dialog):
 			if wx.MessageBox(msg, title, wx.YES_NO | wx.ICON_WARNING, self) != wx.YES:
 				return
 
-		wildcard = "Text File (*.txt)|*.txt|HTML File (*.html)|*.html"
+		wildcard = "Text File (*.txt)|*.txt|HTML File (*.html)|*.html|PDF File (*.pdf)|*.pdf"
 		default_name = ""
 		default_dir = ""
 		if self.v_doc and self.v_doc.file_paths:
@@ -2243,10 +2257,13 @@ class DocumentViewerDialog(wx.Dialog):
 			self.btn_save.Disable()
 			threading.Thread(target=self.save_thread, args=(path, is_html), daemon=True).start()
 
-	def save_thread(self, path, is_html):
+	def save_thread(self, path, is_html=False):
 		full_content = []
+		is_pdf = path.lower().endswith(".pdf")
+		use_html = bool(is_html or is_pdf)
+		fmt = "pdf" if is_pdf else ("html" if is_html else "txt")
 		log.info(
-			f"Document save started: path={path}, format={'html' if is_html else 'txt'}, pages={self.start_page + 1}-{self.end_page + 1}"
+			f"Document save started: path={path}, format={fmt}, pages={self.start_page + 1}-{self.end_page + 1}"
 		)
 		try:
 			for i in range(self.start_page, self.end_page + 1):
@@ -2276,7 +2293,7 @@ class DocumentViewerDialog(wx.Dialog):
 					"document_export_page_numbers", True
 				)
 
-				if is_html:
+				if use_html:
 					h = markdown_to_html(txt)
 					if "<body>" in h:
 						h = h.split("<body>")[1].split("</body>")[0]
@@ -2298,38 +2315,14 @@ class DocumentViewerDialog(wx.Dialog):
 						full_content.append(f"{sep}{txt}\n")
 			if getattr(self, "abort", False):
 				return
-			with open(path, "w", encoding="utf-8-sig") as f:
-				if is_html:
-					raw_body = "".join(full_content)
-					is_doc_rtl = is_rtl_text(raw_body)
-					if is_doc_rtl:
-						f.write(
-							f'<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8">'
-							f'<style>'
-							f'body{{font-family:Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl;text-align:right;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
-							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px;direction:rtl;text-align:right}}'
-							f'table{{direction:rtl;text-align:right;width:100%;border-collapse:collapse;margin-bottom:10px}}'
-							f'td,th{{border:1px solid #ccc;padding:8px;text-align:right;direction:rtl}}'
-							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace;direction:ltr;text-align:left}}'
-							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;direction:ltr}}'
-							f'</style>'
-							f'</head><body dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">{raw_body}</body></html>'
-						)
+			if is_pdf:
+				write_html_to_pdf(build_document_export_html("".join(full_content)), path)
+			else:
+				with open(path, "w", encoding="utf-8-sig") as f:
+					if is_html:
+						f.write(build_document_export_html("".join(full_content)))
 					else:
-						f.write(
-							f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8">'
-							f'<style>'
-							f'body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
-							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}'
-							f'table{{width:100%;border-collapse:collapse;margin-bottom:10px}}'
-							f'td,th{{border:1px solid #ccc;padding:8px;text-align:left}}'
-							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}'
-							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}'
-							f'</style>'
-							f'</head><body>{raw_body}</body></html>'
-						)
-				else:
-					f.write("\n".join(full_content))
+						f.write("\n".join(full_content))
 			# Translators: Status label when save is complete
 			wx.CallAfter(self._set_status_label, _("Saved"))
 			# Translators: Message shown when a document file has been successfully saved to disk.

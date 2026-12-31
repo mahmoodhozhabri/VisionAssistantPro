@@ -1712,8 +1712,6 @@ class VideoMixin:
 				except Exception as e:
 					log.warning(f"Failed to calculate window dimensions: {e}")
 
-			# Keep ffmpeg quiet: its output is not read while recording, and a full
-			# pipe would block ffmpeg and stop it grabbing frames.
 			cmd = [
 				ffmpeg_path,
 				"-hide_banner",

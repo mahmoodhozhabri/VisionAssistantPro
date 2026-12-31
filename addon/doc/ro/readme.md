@@ -124,6 +124,8 @@ Pentru a preveni conflictele de taste, acest add-on folosește un **strat de com
 | **R**            | Rafinator de text                      | Rezumă, corectează gramatica, explică sau rulează **prompturi personalizate**.                                                                                                                                                                                   |
 | **V**            | Viziune obiect                         | Descrie obiectul navigator curent.                                                                                                                                                                                                                               |
 | **O**            | Viziune ecran complet                  | Analizează întregul layout și conținut al ecranului.                                                                                                                                                                                                             |
+| **Shift + O**    | Send Screenshot to Chat                | Captures a screenshot and attaches it to the active or last chat, or starts a new chat with it if none exists.                                                                                                                                                   |
+| **Control + O**  | **Ambient Observer**                   | Starts or stops the background assistant that watches the screen or listens for audio.                                                                                                                                                                           |
 | **Shift + V**    | Analiză video                          | Analizează fișiere video locale sau videoclipuri online de pe **YouTube**, **Instagram**, **TikTok** sau **Twitter (X)**.                                                                                                                     |
 | **Control + V**  | Înregistrare video locală              | Înregistrează un videoclip silențios al ecranului și analizează acțiunile și layoutul.                                                                                                                                                                           |
 | **D**            | Cititor de documente                   | Cititor avansat pentru PDF, imagini și fișiere text simplu/HTML, cu selecție interval de pagini.                                                                                                                                                                 |
@@ -351,7 +353,7 @@ _(Notă: Această funcție este exclusivă pentru Google Gemini și furnizorii p
 Observatorul ambiental transformă Vision Assistant Pro într-un asistent care vede pentru tine în fundal, fără conversație: continuă să asculte și să privească în timp ce lucrezi, anunță ce se schimbă și rămâne tăcut când nu se întâmplă nimic.
 _(Notă: Această funcție este exclusivă pentru Google Gemini și furnizorii personalizați compatibili Gemini)._
 
-- **Activare:** Apasă **Shift+O** în stratul de comenzi pentru a deschide dialogul Observatorului ambiental; apasă din nou pentru a opri observatorul.
+- **Activare:** Apăsați **Control+O** în Stratul de Comenzi (Command Layer) pentru a deschide dialogul Observatorului Ambiental; apăsați din nou pentru a opri observatorul.
 - **Moduri:** **Doar traducere audio** traduce ceea ce aude, **Doar monitorizarea ecranului** anunță schimbările de pe ecran, iar **Doar monitorizarea camerei web** deschide fereastra Asistentului live cu camera ta și modul Apasă pentru a vorbi, astfel încât să poți pune întrebări despre ceea ce vede camera.
 - **Sursă audio:** În modul audio, alege dacă vrei să traduci sunetul de la **Microfon** sau **Sunetul sistemului (Loopback)**. Mica bibliotecă pentru captarea sunetului sistemului este descărcată o singură dată, la prima utilizare, cu permisiunea ta.
 - **Context:** Pentru modurile ecran și cameră web, alege opțional un element din **Despre ceea ce fac** (de exemplu, urmărești un film, o ședință sau un apel, citești o etichetă ori îți verifici aspectul) pentru a orienta anunțurile; poți introduce și propriul context.
@@ -467,11 +469,23 @@ Mulțumiri sincere membrilor comunității care susțin dezvoltarea și mentenan
 - **Schalkefan**
 - **Rainer Brell**
 - **Martin Kirchner**
+- **Sylwester**
 - **[avalai.org](https://avalai.org)**
 
 _Dacă dorești să susții financiar proiectul și să îți vezi numele aici, poți găsi opțiunea **Donate** în meniul Instrumente NVDA (submeniul Vision Assistant) sau în timpul procesului de configurare de după instalare._
 
 ---
+
+## Changes for 2027.01.01
+
+- **Extended Gemini Voice Library**: Added support for fetching and caching Gemini's prebuilt voice library (over 2,150 voices across 53 languages) with language and keyword filtering in Document settings, and integrated it across Live Assistant, Live Document Reader, Document Reader, Media Narration, and Quick Settings.
+- **Trimitere captură de ecran în chat (`Shift+O`)**: S-a adăugat `Shift+O` în Stratul de Comenzi (`NVDA+Shift+V`) pentru a captura ecranul curent și a-l atașa la chatul activ sau reluat (inclusiv Solicitări Personalizate) — trimițând automat promptul editabil **Continuare captură de ecran pentru chat** și respectând setarea **Ieșire directă (Fără fereastră de chat)** — sau pentru a porni un chat nou cu captura de ecran atașată dacă nu există niciunul. (S-a mutat **Observatorul Ambiental** de la `Shift+O` la `Control+O`.)
+- **Clipboard Image Paste in Chat (`Ctrl+V`)**: Pressing `Ctrl+V` in the chat input box now attaches clipboard bitmaps or copied image files directly to your message.
+- **Image Downscaling for Local Custom AI**: Added a setting under Custom provider options (enabled by default for `localhost` / `127.0.0.1` endpoints) to downscale images to a selectable maximum resolution (`1024px` to `432px`) across vision, custom prompts, CAPTCHA, and chat requests.
+- **Updated Live & Dictation Default Models (`gemini-live-1`, `gemini-live-duplex-1`, `gemini-transcribe-live-1`)**: Updated the default Live model to `gemini-live-1` and default Live Dictation model to `gemini-transcribe-live-1`, and added Live Interactions API support (with key rotation) for `gemini-live-duplex-1` full-duplex audio and video sessions.
+- **Live Translation Model Routing**: Added a **Live Translation Model** selector to **Advanced Model Routing** and **Quick Settings** for configuring the model used in live voice translation and Ambient Observer audio translation.
+- **Searchable PDF Export in Document Reader**: Added **PDF File (`*.pdf`)** as an export format in the Document Reader and Live Document Reader save dialogs, generating clean, searchable text-based PDFs from the recognized Markdown content.
+- **Expanded AI Providers (OpenRouter, Claude, DeepSeek, Ollama Cloud, Qwen, Zhipu AI, Kimi, SiliconFlow, Baichuan, Hunyuan)**: Added 10 new OpenAI-compatible AI providers—including OpenRouter with native PDF (`type: "file"`) and audio (`input_audio`) support—along with smart Quick Settings filtering for non-Gemini providers and non-blocking model list loading.
 
 ## Changes for 2026.12.03
 

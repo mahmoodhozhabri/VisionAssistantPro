@@ -34,19 +34,42 @@ _LANGUAGE_SETTINGS = {
 }
 
 
+_GEMINI_ONLY_CATEGORIES = frozenset(
+	{
+		"Video Model",
+		"Live Model",
+		"Live Direct Output (No Window)",
+		"Live Translation Model",
+		"Gemini Live Audio Output Device",
+		"Live Dictation Model",
+		"Live Dictation Mode",
+	}
+)
+
+_TTS_CATEGORIES = frozenset({"TTS Voice", "TTS Model"})
+
+
 def _quick_settings_categories():
-	return [
+	conf = nvda_config.conf["VisionAssistant"]
+	p = conf.get("active_provider", "gemini") or "gemini"
+	is_gemini_fn = getattr(AIHandler, "is_gemini", None)
+	is_gemini = is_gemini_fn() if callable(is_gemini_fn) else (p == "gemini")
+	is_tts_fn = getattr(AIHandler, "is_tts_supported", None)
+	tts_supported = is_tts_fn(p) if callable(is_tts_fn) else (p in ("gemini", "openai", "openrouter", "minimax", "custom"))
+
+	categories = [
 		"AI Provider",
 		"AI Model",
 		"TTS Voice",
 		"TTS Model",
 		"STT Model",
-		"OCR Model",
+		"OCR / Vision Model",
 		"OCR Engine",
 		"Operator / CAPTCHA Model",
 		"Video Model",
 		"Live Model",
 		"Live Direct Output (No Window)",
+		"Live Translation Model",
 		"Gemini Live Audio Output Device",
 		"Live Dictation Model",
 		"Live Dictation Mode",
@@ -66,16 +89,23 @@ def _quick_settings_categories():
 		"Save Documents to History",
 		"Smart Swap",
 	]
+	return [
+		c
+		for c in categories
+		if (is_gemini or c not in _GEMINI_ONLY_CATEGORIES)
+		and (tts_supported or c not in _TTS_CATEGORIES)
+	]
 
 
 _MODEL_CATEGORY_TASKS = {
 	"AI Model": "main",
-	"OCR Model": "ocr",
+	"OCR / Vision Model": "ocr",
 	"STT Model": "stt",
 	"TTS Model": "tts",
 	"Operator / CAPTCHA Model": "operator",
 	"Video Model": "video",
 	"Live Model": "live",
+	"Live Translation Model": "live_translate",
 	"Live Dictation Model": "live_dictation",
 }
 
@@ -83,6 +113,8 @@ _MODEL_CATEGORY_TASKS = {
 def _model_conf_key(category, provider):
 	if category == "AI Model":
 		return provider_model_name(provider)
+	if category == "Live Translation Model":
+		return f"{provider}_live_translate_model"
 	if category == "Live Dictation Model":
 		return f"{provider}_live_dictation_model"
 	return f"{provider}_{category.split(' ')[0].lower()}_model"
@@ -103,11 +135,11 @@ class QuickSettingsMixin:
 		if p == "gemini":
 			models = _parse_models_list(conf.get("gemini_models_list", ""))
 			return models if models is not None else [m[1] for m in vision_config.MODELS]
-		elif p in ("openai", "mistral", "groq", "custom"):
-			models = _parse_models_list(conf.get(f"{p}_models_list", ""))
-			return models if models is not None else []
 		elif p == "minimax":
 			return ["MiniMax-M3"]
+		elif p in PROVIDERS:
+			models = _parse_models_list(conf.get(f"{p}_models_list", ""))
+			return models if models is not None else []
 		return []
 
 	def _get_quick_setting_value(self, c):
@@ -121,7 +153,12 @@ class QuickSettingsMixin:
 					return name
 			return cur
 		elif c == "TTS Voice":
-			return conf["tts_voice"]
+			cur = conf["tts_voice"]
+			p_name = conf.get("active_provider", "gemini")
+			for vid, label in AIHandler.get_voices(p_name) or []:
+				if vid == cur:
+					return label if vid in label else f"{vid} - {label}"
+			return cur
 		elif c in _LANGUAGE_SETTINGS:
 			return vision_config.get_lang_name(_LANGUAGE_SETTINGS[c][0])
 		elif c in _TOGGLE_SETTINGS:
@@ -214,7 +251,11 @@ class QuickSettingsMixin:
 			i = (i + direction) % len(opts)
 			conf["ocr_engine"] = opts[i]
 		elif c == "TTS Voice":
-			opts = [v[0] for v in vision_config.GEMINI_VOICES] + [v[0] for v in vision_config.OPENAI_VOICES]
+			p_name = conf.get("active_provider", "gemini")
+			voices = AIHandler.get_voices(p_name)
+			if not voices:
+				voices = vision_config.OPENAI_VOICES if p_name in ("openai", "custom") else vision_config.GEMINI_VOICES
+			opts = [v[0] for v in voices]
 			unique_opts = list(dict.fromkeys(opts))
 			cur = conf["tts_voice"]
 			try:
@@ -259,8 +300,6 @@ class QuickSettingsMixin:
 			new_mode = opts[i]
 			conf["live_dictation_mode"] = new_mode
 			conf["live_dictation_push_to_talk"] = (new_mode == "ptt")
-			# Re-create the toggle script or start the push-to-talk monitor now,
-			# otherwise the dictation key stays dead until NVDA restarts.
 			try:
 				self._refresh_live_dictation_gesture()
 			except Exception as e:

@@ -5,6 +5,7 @@ import threading
 import logging
 import time
 import base64
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import wx
 
@@ -217,6 +218,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 			self._last_chat_history = None
 			self._last_chat_attachments = None
 			self._last_chat_id = None
+			self._last_chat_image_att = None
 		if self.vision_dlg:
 			try:
 				self.vision_dlg.Destroy()
@@ -340,6 +342,39 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		self.vision_dlg.Show()
 		self.vision_dlg.Raise()
 
+	def _update_last_chat_image_from_paths(self, paths):
+		for path in reversed(paths or []):
+			if not path or not os.path.exists(path):
+				continue
+			mime_type = get_mime_type(path)
+			if not mime_type.startswith("image/"):
+				continue
+			try:
+				with open(path, "rb") as f:
+					data = base64.b64encode(f.read()).decode("utf-8")
+				self._last_chat_image_att = {"mime_type": mime_type, "data": data}
+				return
+			except Exception as e:
+				log.debug(f"Failed to cache last chat image: {e}")
+
+	@staticmethod
+	def _build_attached_image_parts(sz, is_gemini):
+		parts = []
+		for path in (sz or {}).get("attachments", []):
+			if not path or not os.path.exists(path):
+				continue
+			mime_type = get_mime_type(path)
+			try:
+				with open(path, "rb") as f:
+					data = base64.b64encode(f.read()).decode("utf-8")
+				if is_gemini:
+					parts.append({"inline_data": {"mime_type": mime_type, "data": data}})
+				elif mime_type.startswith("image/"):
+					parts.append({"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{data}"}})
+			except Exception as e:
+				log.debug(f"Attachment base64 encode failed: {e}")
+		return parts
+
 	def _open_doc_chat_dialog(
 		self,
 		init_msg,
@@ -356,6 +391,8 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		if not is_recall:
 			self._last_chat_history = None
 			self._last_chat_id = None
+			img_atts = [a for a in (initial_attachments or []) if "data" in a and a.get("mime_type", "").startswith("image/")]
+			self._last_chat_image_att = img_atts[-1] if img_atts else None
 		if nvda_config.conf["VisionAssistant"]["copy_to_clipboard"]:
 			api.copyToClip(raw_text_for_save if raw_text_for_save else init_msg)
 
@@ -401,7 +438,8 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				messages.append({"role": "model", "parts": [{"text": ack_text}]})
 				if history:
 					messages.extend(history)
-				messages.append({"role": "user", "parts": [{"text": q}]})
+				extra_parts = self._build_attached_image_parts(dum2, True)
+				messages.append({"role": "user", "parts": [{"text": q}] + extra_parts})
 				return AIHandler.call(messages), None
 			else:
 				messages = []
@@ -415,7 +453,11 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 					},
 				)
 				messages.extend(history_to_openai_messages(history))
-				messages.append({"role": "user", "content": q})
+				extra_parts = self._build_attached_image_parts(dum2, False)
+				if extra_parts:
+					messages.append({"role": "user", "content": [{"type": "text", "text": q}] + extra_parts})
+				else:
+					messages.append({"role": "user", "content": q})
 				return AIHandler.call(messages), None
 
 		self.doc_dlg = VisionQADialog(
@@ -614,6 +656,8 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		if not is_recall:
 			self._last_chat_history = None
 			self._last_chat_id = None
+			img_atts = [a for a in (attachments or []) if "data" in a and a.get("mime_type", "").startswith("image/")]
+			self._last_chat_image_att = img_atts[-1] if img_atts else None
 
 		should_copy = False
 		should_show_chat = False
@@ -668,13 +712,16 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 
 		def refine_callback(ctx, q, history, extra):
 			atts, orig, first_p = ctx
+			extra_atts = (extra or {}).get("attachments", [])
+			ref_atts = [self._last_chat_image_att] if (extra_atts and getattr(self, "_last_chat_image_att", None)) else atts
 
 			if AIHandler.is_gemini():
-				parts = [{"text": q}]
+				extra_parts = self._build_attached_image_parts(extra, True)
+				parts = [{"text": q}] + extra_parts
 				current_user_msg = {"role": "user", "parts": parts}
 				messages = []
 				sys_parts = [{"text": first_p}]
-				for att in atts:
+				for att in ref_atts:
 					if "file_uri" in att:
 						sys_parts.append(
 							{"file_data": {"mime_type": att["mime_type"], "file_uri": att["file_uri"]}},
@@ -687,10 +734,21 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				if history:
 					messages.extend(history)
 				messages.append(current_user_msg)
+				if extra_atts:
+					self._update_last_chat_image_from_paths(extra_atts)
 				return AIHandler.call(messages), None
 			else:
 				messages = []
-				messages.append({"role": "user", "content": first_p})
+				first_content = [{"type": "text", "text": first_p}]
+				for att in ref_atts:
+					if "data" in att and att.get("mime_type", "").startswith("image/"):
+						first_content.append(
+							{
+								"type": "image_url",
+								"image_url": {"url": f"data:{att['mime_type']};base64,{att['data']}"},
+							}
+						)
+				messages.append({"role": "user", "content": first_content if len(first_content) > 1 else first_p})
 				messages.append({"role": "assistant", "content": result_text})
 
 				if history:
@@ -700,7 +758,13 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 						role = "assistant" if h["role"] == "model" else "user"
 						messages.append({"role": role, "content": h["parts"][0]["text"]})
 
-				messages.append({"role": "user", "content": q})
+				extra_parts = self._build_attached_image_parts(extra, False)
+				if extra_parts:
+					messages.append({"role": "user", "content": [{"type": "text", "text": q}] + extra_parts})
+				else:
+					messages.append({"role": "user", "content": q})
+				if extra_atts:
+					self._update_last_chat_image_from_paths(extra_atts)
 				return AIHandler.call(messages), None
 
 		context = (attachments, original_text, initial_prompt)
@@ -776,6 +840,8 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		if not is_recall:
 			self._last_chat_history = None
 			self._last_chat_id = None
+			img_atts = [a for a in (atts or []) if "data" in a and a.get("mime_type", "").startswith("image/")]
+			self._last_chat_image_att = img_atts[-1] if img_atts else None
 		if nvda_config.conf["VisionAssistant"]["copy_to_clipboard"]:
 			api.copyToClip(text)
 
@@ -801,14 +867,17 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				get_prompt_text("vision_followup_suffix") or "Answer strictly in {response_lang}"
 			)
 			followup_suffix = apply_prompt_template(followup_suffix_template, [("response_lang", lang)])
+			extra_atts = (sz or {}).get("attachments", [])
+			ref_atts = [self._last_chat_image_att] if (extra_atts and getattr(self, "_last_chat_image_att", None)) else atts
 
 			if AIHandler.is_gemini():
-				current_user_msg = {"role": "user", "parts": [{"text": f"{q} ({followup_suffix})"}]}
+				extra_parts = self._build_attached_image_parts(sz, True)
+				current_user_msg = {"role": "user", "parts": [{"text": f"{q} ({followup_suffix})"}] + extra_parts}
 				messages = []
 				initial_history = (not history) or (len(history) == 1 and history[0].get("role") == "model")
 				if initial_history:
 					parts = []
-					for att in atts:
+					for att in ref_atts:
 						parts.append({"inline_data": {"mime_type": att["mime_type"], "data": att["data"]}})
 					followup_context_template = (
 						get_prompt_text("vision_followup_context")
@@ -827,7 +896,9 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				else:
 					messages.extend(history)
 				messages.append(current_user_msg)
-				return AIHandler.call(messages, attachments=atts), None
+				if extra_atts:
+					self._update_last_chat_image_from_paths(extra_atts)
+				return AIHandler.call(messages, attachments=ref_atts), None
 			else:
 				messages = []
 				followup_context_template = (
@@ -837,7 +908,7 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 				followup_context = apply_prompt_template(followup_context_template, [("response_lang", lang)])
 
 				initial_content = [{"type": "text", "text": followup_context}]
-				for att in atts:
+				for att in ref_atts:
 					initial_content.append(
 						{
 							"type": "image_url",
@@ -855,8 +926,14 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 						role = "assistant" if h["role"] == "model" else "user"
 						messages.append({"role": role, "content": h["parts"][0]["text"]})
 
-				messages.append({"role": "user", "content": f"{q} ({followup_suffix})"})
-				return AIHandler.call(messages, attachments=atts), None
+				extra_parts = self._build_attached_image_parts(sz, False)
+				if extra_parts:
+					messages.append({"role": "user", "content": [{"type": "text", "text": f"{q} ({followup_suffix})"}] + extra_parts})
+				else:
+					messages.append({"role": "user", "content": f"{q} ({followup_suffix})"})
+				if extra_atts:
+					self._update_last_chat_image_from_paths(extra_atts)
+				return AIHandler.call(messages, attachments=ref_atts), None
 
 		self.vision_dlg = VisionQADialog(
 			gui.mainFrame,
@@ -1034,13 +1111,18 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 			wx.CallAfter(self._open_doc_chat_dialog, full_text, [], full_text, full_text)
 			return
 
-		# Translators: Message reported when extracting text from a file
-		msg = _("Extracting Text...")
-		self.report_status(msg)
-
-		upload_supported = AIHandler.is_gemini() or p == "mistral"
+		openrouter_direct_pdf = bool(
+			nvda_config.conf["VisionAssistant"].get("openrouter_direct_pdf", False)
+		)
+		upload_supported = (
+			AIHandler.is_gemini() or p == "mistral" or (p == "openrouter" and openrouter_direct_pdf)
+		)
 		if p == "custom":
 			upload_supported = nvda_config.conf["VisionAssistant"].get("custom_upload_support", False)
+
+		if not (engine == "chrome" or not upload_supported or total_pages == 1):
+			# Translators: Message reported when extracting text from a file
+			self.report_status(_("Extracting Text..."))
 
 		if engine == "chrome" or not upload_supported or total_pages == 1:
 			errors_list = []
@@ -1097,11 +1179,12 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 							save_progress()
 
 							completed_count = len(done_pages)
-							progress_msg = _("Processing page {current} of {total}...").format(
-								current=completed_count,
-								total=total_pages,
-							)
-							self.report_status(progress_msg)
+							if completed_count < total_pages:
+								progress_msg = _("Processing page {current} of {total}...").format(
+									current=completed_count + 1,
+									total=total_pages,
+								)
+								self.report_status(progress_msg)
 					except Exception as e:
 						log.error(f"Error retrieving future result: {e}", exc_info=True)
 
@@ -1163,6 +1246,10 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 
 				if p == "mistral":
 					res = AIHandler.ocr(upload_path, "application/pdf")
+				elif p == "openrouter":
+					with open(upload_path, "rb") as f:
+						pdf_b64 = base64.b64encode(f.read()).decode("utf-8")
+					res = AIHandler.ocr(pdf_b64, "application/pdf")
 				else:
 					keys = GeminiHandler._get_api_keys(task="chat")
 					num_keys = len(keys)
@@ -1756,7 +1843,20 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 					for f_path in file_paths:
 						mime_type = get_mime_type(f_path)
 						ext = os.path.splitext(f_path)[1].lower()
-						if ext in [".pdf", ".tif", ".tiff"] and fitz:
+						if (
+							ext == ".pdf"
+							and nvda_config.conf["VisionAssistant"].get("active_provider", "") == "openrouter"
+							and nvda_config.conf["VisionAssistant"].get("openrouter_direct_pdf", False)
+						):
+							try:
+								with open(f_path, "rb") as f:
+									data = base64.b64encode(f.read()).decode("utf-8")
+								attachments.append(
+									{"mime_type": "application/pdf", "data": data, "filename": os.path.basename(f_path)}
+								)
+							except Exception as e:
+								log.debug(f"PDF base64 encode failed: {e}")
+						elif ext in [".pdf", ".tif", ".tiff"] and fitz:
 							try:
 								doc = fitz.open(f_path)
 								for i in range(len(doc)):
@@ -2114,6 +2214,191 @@ class VisionMixin(LiveAssistantMixin, LiveOperatorMixin):
 		if check_screen_curtain_active():
 			return
 		self._start_vision(False)
+
+	def _send_headless_chat_screenshot(self, temp_path, followup_prompt, last):
+		def _worker():
+			try:
+				self.current_status = _("Processing response...")
+				history = list(getattr(self, "_last_chat_history", None) or [])
+				init_atts = []
+				fn, args = last
+				last_img = getattr(self, "_last_chat_image_att", None)
+				first_p = ""
+				if fn == self._open_refine_result_dialog and len(args) >= 4:
+					first_p = args[3] or ""
+				if last_img:
+					init_atts = [last_img]
+				elif fn in (self._open_vision_dialog, self._open_refine_result_dialog) and len(args) >= 2:
+					init_atts = [a for a in (args[1] or []) if "data" in a and a.get("mime_type", "").startswith("image/")]
+
+				is_gemini = AIHandler.is_gemini()
+				extra_parts = self._build_attached_image_parts({"attachments": [temp_path]}, is_gemini)
+
+				if init_atts:
+					user_reqs = []
+					if first_p.strip():
+						user_reqs.append(first_p.strip())
+					for h in history:
+						if h.get("role") == "user":
+							t = "".join(p.get("text", "") for p in h.get("parts", [])).strip()
+							if t and t != followup_prompt and t not in user_reqs:
+								user_reqs.append(t)
+					req_header = ("User's original request:\n" + "\n".join(user_reqs) + "\n\n") if user_reqs else ""
+					if is_gemini:
+						parts = [{"text": f"{req_header}Previous screenshot:"}]
+						for a in init_atts:
+							if "file_uri" in a:
+								parts.append({"file_data": {"mime_type": a["mime_type"], "file_uri": a["file_uri"]}})
+							elif "data" in a:
+								parts.append({"inline_data": {"mime_type": a["mime_type"], "data": a["data"]}})
+						parts.append({"text": f"New screenshot:\n{followup_prompt}"})
+						parts.extend(extra_parts)
+						res = AIHandler.call([{"role": "user", "parts": parts}], attachments=init_atts)
+					else:
+						content = [{"type": "text", "text": f"{req_header}Previous screenshot:"}]
+						for a in init_atts:
+							if a.get("mime_type", "").startswith("image/") and a.get("data"):
+								content.append(
+									{
+										"type": "image_url",
+										"image_url": {"url": f"data:{a['mime_type']};base64,{a['data']}"},
+									}
+								)
+						content.append({"type": "text", "text": f"New screenshot:\n{followup_prompt}"})
+						content.extend(extra_parts)
+						res = AIHandler.call([{"role": "user", "content": content}], attachments=init_atts)
+				else:
+					messages = []
+					if fn == self._open_doc_chat_dialog and len(args) >= 3:
+						ctx_atts = args[1]
+						doc_text = args[2] or ""
+						if ctx_atts:
+							ctx_parts = []
+							for a in ctx_atts:
+								if "file_uri" in a:
+									ctx_parts.append({"file_data": {"mime_type": a["mime_type"], "file_uri": a["file_uri"]}})
+								elif "data" in a:
+									ctx_parts.append({"inline_data": {"mime_type": a["mime_type"], "data": a["data"]}})
+							if ctx_parts:
+								messages.append({"role": "user", "parts": ctx_parts})
+						elif doc_text:
+							messages.append({"role": "user", "parts": [{"text": f"Context content:\n{doc_text}"}]})
+					if is_gemini:
+						messages.extend(history)
+						messages.append({"role": "user", "parts": [{"text": followup_prompt}] + extra_parts})
+						res = AIHandler.call(messages)
+					else:
+						oa_msgs = []
+						for m in messages:
+							content_parts = []
+							for p in m.get("parts", []):
+								if "text" in p:
+									content_parts.append({"type": "text", "text": p["text"]})
+								elif "inline_data" in p:
+									ind = p["inline_data"]
+									if ind.get("mime_type", "").startswith("image/") and ind.get("data"):
+										content_parts.append(
+											{
+												"type": "image_url",
+												"image_url": {"url": f"data:{ind['mime_type']};base64,{ind['data']}"},
+											}
+										)
+							if content_parts:
+								oa_msgs.append({"role": "user", "content": content_parts})
+						oa_msgs.extend(history_to_openai_messages(history))
+						oa_msgs.append({"role": "user", "content": [{"type": "text", "text": followup_prompt}] + extra_parts})
+						res = AIHandler.call(oa_msgs)
+
+				if res:
+					if is_ai_error(res):
+						wx.CallAfter(show_error_dialog, ai_error_message(res))
+					else:
+						history.append({"role": "user", "parts": [{"text": followup_prompt}]})
+						history.append({"role": "model", "parts": [{"text": res}]})
+						self._last_chat_history = history
+						self._update_last_chat_image_from_paths([temp_path])
+						if nvda_config.conf["VisionAssistant"]["copy_to_clipboard"]:
+							wx.CallAfter(api.copyToClip, res)
+						disp = clean_markdown(res) if nvda_config.conf["VisionAssistant"]["clean_markdown_chat"] else res
+						tones.beep(1000, 100)
+						wx.CallAfter(ui.message, disp)
+			except Exception as e:
+				log.error(f"Headless chat screenshot failed: {e}", exc_info=True)
+				wx.CallAfter(show_error_dialog, str(e))
+			finally:
+				self.current_status = _("Idle")
+
+		ui.message(_("Thinking..."))
+		threading.Thread(target=_worker, daemon=True).start()
+
+	def _attach_screenshot_to_chat(self, temp_path):
+		lang = get_lang_name("ai_response_language")
+		followup_prompt = apply_prompt_template(
+			get_prompt_text("chat_screenshot_followup"),
+			[("response_lang", lang)],
+		)
+		for attr in ("vision_dlg", "doc_dlg", "refine_dlg"):
+			dlg = getattr(self, attr, None)
+			try:
+				if dlg and dlg.IsShown():
+					dlg.attach_file_path(temp_path, auto_prompt=followup_prompt)
+					return
+			except Exception:
+				pass
+		last = getattr(self, "_last_result_data", None)
+		has_prev = bool(
+			last
+			and last[0]
+			in (
+				self._open_direct_chat_dialog,
+				self._open_doc_chat_dialog,
+				self._open_vision_dialog,
+				self._open_refine_result_dialog,
+			)
+		)
+		if has_prev and nvda_config.conf["VisionAssistant"].get("skip_chat_dialog", False):
+			self._send_headless_chat_screenshot(temp_path, followup_prompt, last)
+			return
+		if has_prev:
+			func, args = last
+			func(*args, force_show=True, is_recall=True)
+			auto_prompt = followup_prompt
+		else:
+			self._open_direct_chat_dialog(force_show=True, is_recall=False)
+			auto_prompt = None
+		for attr in ("vision_dlg", "doc_dlg", "refine_dlg"):
+			dlg = getattr(self, attr, None)
+			try:
+				if dlg and dlg.IsShown():
+					dlg.attach_file_path(temp_path, auto_prompt=auto_prompt)
+					return
+			except Exception:
+				pass
+
+	@scriptHandler.script(
+		# Translators: Script description for 'Captures a screenshot and attaches it to the active or last chat.' in Input Gestures dialog.
+		description=_("Captures a screenshot and attaches it to the active or last chat, or starts a new chat if none exists."),
+		category=ADDON_NAME,
+	)
+	def script_attachScreenshotToChat(self, gesture):
+		if self.toggling:
+			self.finish()
+		if check_screen_curtain_active():
+			return
+		d, _w, _h, m = self._capture_fullscreen()
+		if not d:
+			self.report_status(_("Capture failed."))
+			return
+		suffix = ".png" if m == "image/png" else ".jpg"
+		fd, temp_path = tempfile.mkstemp(prefix="va_chat_shot_", suffix=suffix)
+		try:
+			with os.fdopen(fd, "wb") as f:
+				f.write(base64.b64decode(d))
+		except Exception as e:
+			log.error(f"Failed to save chat screenshot: {e}")
+			return
+		tones.beep(1000, 80)
+		wx.CallAfter(self._attach_screenshot_to_chat, temp_path)
 
 	@scriptHandler.script(
 		# Translators: Script description for 'Describes the entire screen and reads its text.' in Input Gestures dialog.

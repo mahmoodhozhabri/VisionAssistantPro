@@ -108,7 +108,6 @@ class MinimaxHandler:
 				)
 				with get_proxy_opener(minimax_tts_url).open(req, timeout=600) as r:
 					resp_json = json.loads(r.read().decode("utf-8"))
-					# MiniMax reports failures in base_resp and then sends "data": null.
 					base_resp = resp_json.get("base_resp") or {}
 					status_code = base_resp.get("status_code", 0)
 					if status_code:

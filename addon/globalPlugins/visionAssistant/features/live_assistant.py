@@ -16,6 +16,7 @@ from ..ai.core import AIHandler, ai_error_message, is_ai_error
 from ..ai.live_session import LiveSession
 from ..dialogs.live_assistant import LiveAssistantDialog
 from ..prompt_utils import get_prompt_text
+from ..utils.media_capture import resolve_live_model
 from ..utils.system import show_error_dialog, check_screen_curtain_active
 from .ambient import _get_reporting_instruction
 from .live_operator import LIVE_OPERATOR_TOOLS, LIVE_OPERATOR_WELCOME_PROMPT
@@ -396,6 +397,8 @@ class LiveAssistantMixin:
 		if operator_enabled:
 			live_kwargs["welcome_prompt"] = LIVE_OPERATOR_WELCOME_PROMPT
 			webcam = False
+		if getattr(self, "_webcam_observer", False) or operator_enabled:
+			live_kwargs["model"] = resolve_live_model(allow_duplex=False)
 		tool_instruction = get_prompt_text("live_operator_system") if operator_enabled else ""
 		self.live_session = LiveSession(
 			on_text=lambda line: wx.CallAfter(self._live_append, line),

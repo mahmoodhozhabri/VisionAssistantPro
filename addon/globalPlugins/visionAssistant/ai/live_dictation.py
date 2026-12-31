@@ -132,9 +132,6 @@ class LiveDictationSession:
 		self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
 		self._recv_thread.start()
 
-		# Send the buffered audio before marking the socket ready. The mic thread
-		# appends under the same lock, so new chunks wait until the buffered ones
-		# have gone out and the opening words stay in order.
 		with self._audio_lock:
 			for chunk in self._pending_audio:
 				self._send_audio_chunk(chunk)

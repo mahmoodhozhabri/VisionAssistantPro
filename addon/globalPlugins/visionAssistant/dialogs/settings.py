@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import os
 import json
+import re
 import threading
 import logging
 import time
@@ -14,11 +15,12 @@ import core
 import gui
 import inputCore
 import keyboardHandler
+import languageHandler
 import ui
 
 from .. import vision_config
 from .. import plugin_state
-from ..utils.system import apply_model_filter, is_gemini_provider
+from ..utils.system import apply_model_filter, is_gemini_provider, is_local_custom_url, populate_choice, show_error_dialog
 from ..ai.core import AIHandler, PROVIDERS, provider_key_name, provider_model_name
 from ..prompt_utils import (
 	normalize_ptt_key,
@@ -60,24 +62,47 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			(_("Google Gemini"), "gemini"),
 			# Translators: Name of the OpenAI provider
 			(_("OpenAI"), "openai"),
+			# Translators: Name of the Anthropic Claude AI provider
+			(_("Anthropic (Claude)"), "claude"),
+			# Translators: Name of the OpenRouter AI provider
+			(_("OpenRouter"), "openrouter"),
+			# Translators: Name of the DeepSeek AI provider
+			(_("DeepSeek"), "deepseek"),
 			# Translators: Name of the Mistral AI provider
 			(_("Mistral AI"), "mistral"),
 			# Translators: Name of the Groq AI provider
 			(_("Groq"), "groq"),
+			# Translators: Name of the Ollama Cloud AI provider
+			(_("Ollama Cloud"), "ollama"),
+			# Translators: Name of the Alibaba Qwen AI provider
+			(_("Qwen (Alibaba)"), "qwen"),
+			# Translators: Name of the Zhipu AI provider
+			(_("Zhipu AI (GLM)"), "zhipu"),
+			# Translators: Name of the Moonshot Kimi AI provider
+			(_("Kimi (Moonshot)"), "kimi"),
+			# Translators: Name of the SiliconFlow AI provider
+			(_("SiliconFlow"), "siliconflow"),
+			# Translators: Name of the Baichuan AI provider
+			(_("Baichuan"), "baichuan"),
+			# Translators: Name of the Tencent Hunyuan AI provider
+			(_("Hunyuan (Tencent)"), "hunyuan"),
 			# Translators: Name of the MiniMax AI provider
 			(_("MiniMax"), "minimax"),
 			# Translators: Option for a user-defined custom AI provider
 			(_("Custom"), "custom"),
 		]
+		conf = nvda_config.conf["VisionAssistant"]
+		providers.sort(key=lambda x: 0 if str(conf.get(provider_key_name(x[1]), "") or "").strip() else 1)
+		self._provider_codes = [x[1] for x in providers]
 		self.provider_sel = cHelper.addLabeledControl(
 			# Translators: Label for AI Provider selection
 			_("Provider:"),
 			wx.Choice,
 			choices=[x[0] for x in providers],
 		)
-		curr_p = nvda_config.conf["VisionAssistant"]["active_provider"]
+		curr_p = conf["active_provider"]
 		try:
-			self.provider_sel.SetSelection(next(i for i, x in enumerate(providers) if x[1] == curr_p))
+			self.provider_sel.SetSelection(self._provider_codes.index(curr_p))
 		except Exception:
 			self.provider_sel.SetSelection(0)
 		self.provider_sel.Bind(wx.EVT_CHOICE, self.onProviderChange)
@@ -150,6 +175,30 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.customUploadSupport.Value = nvda_config.conf["VisionAssistant"]["custom_upload_support"]
 		self.customUploadSupport.Bind(wx.EVT_CHECKBOX, self.onCustomUploadSupportChange)
 		self.customSizer.Add(self.customUploadSupport, 0, wx.ALL, 5)
+
+		self.customLocalDownscale = wx.CheckBox(
+			self.customBox,
+			# Translators: Checkbox to reduce image resolution when using a local custom AI server.
+			label=_("Reduce image resolution for local AI"),
+		)
+		self.customLocalDownscale.Value = nvda_config.conf["VisionAssistant"].get(
+			"custom_local_image_downscale", True
+		)
+		self.customLocalDownscale.Bind(wx.EVT_CHECKBOX, self.onCustomLocalDownscaleChange)
+		self.customSizer.Add(self.customLocalDownscale, 0, wx.ALL, 5)
+
+		# Translators: Label for maximum image width selector when reducing resolution for local AI.
+		self.lbl_localRes = wx.StaticText(self.customBox, label=_("Max Image Resolution:"))
+		self.customSizer.Add(self.lbl_localRes, 0, wx.LEFT | wx.RIGHT | wx.TOP, 5)
+		self.customLocalRes = wx.Choice(self.customBox)
+		populate_choice(self.customLocalRes, list(vision_config.LOCAL_IMAGE_RESOLUTIONS))
+		curr_max_w = nvda_config.conf["VisionAssistant"].get("custom_local_image_max_width", 640)
+		res_idx = next(
+			(i for i, (_, val) in enumerate(vision_config.LOCAL_IMAGE_RESOLUTIONS) if val == curr_max_w),
+			2,
+		)
+		self.customLocalRes.SetSelection(res_idx)
+		self.customSizer.Add(self.customLocalRes, 0, wx.EXPAND | wx.ALL, 2)
 
 		# Advanced Endpoints Section
 		# Translators: Checkbox to toggle advanced endpoint URLs
@@ -305,6 +354,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		advRSizer.Add(self.lbl_advTts, 0, wx.ALL, 2)
 		self.advTtsModel = wx.ComboBox(self.advRoutingBox, style=wx.TE_PROCESS_ENTER)
 		self.advTtsModel.Bind(wx.EVT_TEXT, self.onModelFilter)
+		self.advTtsModel.Bind(wx.EVT_COMBOBOX, self._on_adv_tts_model_change)
 		advRSizer.Add(self.advTtsModel, 0, wx.EXPAND | wx.ALL, 2)
 
 		# Translators: Label for a dropdown menu in the "Advanced Model Routing" section of settings to choose a specific model for AI Operator tasks.
@@ -326,6 +376,16 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advLiveModel = wx.ComboBox(self.advRoutingBox, style=wx.TE_PROCESS_ENTER)
 		self.advLiveModel.Bind(wx.EVT_TEXT, self.onModelFilter)
 		advRSizer.Add(self.advLiveModel, 0, wx.EXPAND | wx.ALL, 2)
+
+		self.lbl_advLiveTranslate = wx.StaticText(
+			self.advRoutingBox,
+			# Translators: Label for the Live Translation model selection in the Advanced Model Routing section (Gemini only).
+			label=_("Live Translation Model (Gemini only):"),
+		)
+		advRSizer.Add(self.lbl_advLiveTranslate, 0, wx.ALL, 2)
+		self.advLiveTranslateModel = wx.ComboBox(self.advRoutingBox, style=wx.TE_PROCESS_ENTER)
+		self.advLiveTranslateModel.Bind(wx.EVT_TEXT, self.onModelFilter)
+		advRSizer.Add(self.advLiveTranslateModel, 0, wx.EXPAND | wx.ALL, 2)
 
 		# Translators: Label for the Live Dictation model selection in the Advanced Model Routing section (Gemini only).
 		self.lbl_advLiveDictation = wx.StaticText(self.advRoutingBox, label=_("Live Dictation Model (Gemini only):"))
@@ -750,6 +810,15 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		)
 		dHelper.addItem(self.batch_size)
 
+		self.openrouterDirectPdf = wx.CheckBox(
+			self.docBox,
+			# Translators: Checkbox for OpenRouter provider to send PDFs directly instead of converting pages to images.
+			label=_("Send PDFs directly to OpenRouter (may incur parsing fees)"),
+		)
+		self.openrouterDirectPdf.Value = nvda_config.conf["VisionAssistant"].get("openrouter_direct_pdf", False)
+		self.openrouterDirectPdf.Bind(wx.EVT_CHECKBOX, lambda _e: self.updateCustomFieldsVisibility("openrouter"))
+		dHelper.addItem(self.openrouterDirectPdf)
+
 		self.chk_describe_images = wx.CheckBox(
 			self.docBox,
 			# Translators: Label for the checkbox that enables image descriptions during OCR
@@ -796,6 +865,29 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.voice_sel = wx.Choice(self.docBox, choices=[])
 		self.voice_sel.Bind(wx.EVT_CHOICE, self.onVoiceSelectionChanged)
 		dHelper.addItem(self.voice_sel)
+
+		# Translators: Label for filtering Gemini TTS voices by language in Document settings.
+		self.lbl_gemini_voice_lang = wx.StaticText(self.docBox, label=_("Voice Language:"))
+		dHelper.addItem(self.lbl_gemini_voice_lang)
+		self.gemini_voice_lang = wx.Choice(self.docBox, choices=[])
+		self.gemini_voice_lang.Bind(wx.EVT_CHOICE, self.onGeminiVoiceFilterChanged)
+		dHelper.addItem(self.gemini_voice_lang)
+
+		# Translators: Label for searching Gemini TTS voices by keyword in Document settings.
+		self.lbl_gemini_voice_search = wx.StaticText(self.docBox, label=_("Filter Voices:"))
+		dHelper.addItem(self.lbl_gemini_voice_search)
+		self.gemini_voice_search = wx.TextCtrl(self.docBox)
+		self.gemini_voice_search.Bind(wx.EVT_TEXT, self.onGeminiVoiceFilterChanged)
+		dHelper.addItem(self.gemini_voice_search)
+
+		# Translators: Button label to fetch the full Gemini voice library from the API.
+		self.btn_fetch_voices = wx.Button(self.docBox, label=_("&Fetch Voices"))
+		self.btn_fetch_voices.Bind(wx.EVT_BUTTON, self.onFetchGeminiVoices)
+		dHelper.addItem(self.btn_fetch_voices)
+
+		self._gemini_voice_records = []
+		self._selected_gemini_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
+
 		self.docBox.SetSizer(docSizer)
 		self.notebook.AddPage(self.docBox, groupLabel)
 
@@ -1028,19 +1120,201 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.updateVoiceList(curr_p)
 		self.updateCustomFieldsVisibility(curr_p)
 
+	def _get_selected_provider(self):
+		sel = getattr(self, "provider_sel", None)
+		if not sel:
+			return "gemini"
+		idx = sel.GetSelection()
+		if idx == wx.NOT_FOUND:
+			return "gemini"
+		codes = getattr(self, "_provider_codes", None) or PROVIDERS
+		return codes[idx] if 0 <= idx < len(codes) else "gemini"
+
+	def _on_adv_tts_model_change(self, event):
+		event.Skip()
+		if self._get_selected_provider() == "openrouter":
+			self.updateVoiceList("openrouter")
+
 	def updateVoiceList(self, p_name):
-		self.voice_sel.Clear()
+		if p_name == "gemini":
+			self.voice_sel.Clear()
+			self._populate_gemini_voices()
+			return
+		if p_name == "openrouter":
+			tts_model = None
+			if getattr(self, "advRoutingCheck", None) and self.advRoutingCheck.Value and hasattr(self, "advTtsModel"):
+				tts_model = self._current_combo_id(self.advTtsModel) or None
+			self._or_voice_req_id = getattr(self, "_or_voice_req_id", 0) + 1
+			req_id = self._or_voice_req_id
+			threading.Thread(
+				target=self._refresh_openrouter_voices,
+				args=(tts_model, req_id),
+				daemon=True,
+			).start()
+			return
+		if p_name == "minimax":
+			threading.Thread(target=self._refresh_minimax_voices, daemon=True).start()
+			return
 		if p_name == "openai" or p_name == "custom":
 			voices = vision_config.OPENAI_VOICES
 		else:
 			voices = AIHandler.get_voices(p_name) or vision_config.GEMINI_VOICES
-		for v in voices:
-			self.voice_sel.Append(f"{v[0]} - {v[1]}", v[0])
-		if p_name == "minimax":
-			threading.Thread(target=self._refresh_minimax_voices, daemon=True).start()
-		else:
+		self.voice_sel.Freeze()
+		try:
+			self.voice_sel.Clear()
+			if voices:
+				labels = [f"{v[0]} - {v[1]}" if v[0] != v[1] else v[0] for v in voices]
+				self.voice_sel.Append(labels)
+				for idx, v in enumerate(voices):
+					self.voice_sel.SetClientData(idx, v[0])
+		finally:
+			self.voice_sel.Thaw()
+		curr_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
+		self._select_voice_in_list(curr_voice)
+
+	def _populate_gemini_voices(self):
+		from ..ai.providers.gemini import GeminiHandler
+
+		records = GeminiHandler.get_voice_records()
+		self._gemini_voice_records = records
+
+		prev_lang = ""
+		if hasattr(self, "gemini_voice_lang") and self.gemini_voice_lang.GetSelection() != wx.NOT_FOUND:
+			prev_lang = self.gemini_voice_lang.GetClientData(self.gemini_voice_lang.GetSelection()) or ""
+
+		lang_counts = {}
+		for r in records:
+			lc = r.get("language_code", "")
+			if lc:
+				lang_counts[lc] = lang_counts.get(lc, 0) + 1
+
+		# Translators: Option in the voice language filter dropdown to show voices for all languages.
+		lang_items = [(_("All Languages"), "")]
+		for lc in sorted(lang_counts):
+			desc = languageHandler.getLanguageDescription(lc.replace("-", "_")) or lc
+			label = f"{desc} [{lc}] ({lang_counts[lc]})" if desc != lc else f"{lc} ({lang_counts[lc]})"
+			lang_items.append((label, lc))
+		populate_choice(self.gemini_voice_lang, lang_items)
+
+		sel_idx = 0
+		if prev_lang:
+			for i in range(self.gemini_voice_lang.GetCount()):
+				if self.gemini_voice_lang.GetClientData(i) == prev_lang:
+					sel_idx = i
+					break
+		self.gemini_voice_lang.SetSelection(sel_idx)
+		self._apply_gemini_voice_filter()
+
+	def _apply_gemini_voice_filter(self):
+		from ..ai.providers.gemini import GeminiHandler
+
+		records = getattr(self, "_gemini_voice_records", None) or GeminiHandler.get_voice_records()
+		lang_filter = ""
+		if hasattr(self, "gemini_voice_lang") and self.gemini_voice_lang.GetSelection() != wx.NOT_FOUND:
+			lang_filter = self.gemini_voice_lang.GetClientData(self.gemini_voice_lang.GetSelection()) or ""
+		query = ""
+		if hasattr(self, "gemini_voice_search"):
+			query = self.gemini_voice_search.GetValue().strip().lower()
+
+		target_voice = getattr(self, "_selected_gemini_voice", "") or nvda_config.conf["VisionAssistant"].get(
+			"tts_voice", "Puck"
+		)
+		items = []
+		for r in records:
+			if lang_filter and r.get("language_code", "") != lang_filter:
+				continue
+			if query:
+				haystack = " ".join(
+					[
+						r.get("id", ""),
+						r.get("display_name", ""),
+						r.get("language_code", ""),
+						r.get("accent", ""),
+						r.get("gender", ""),
+						r.get("pitch", ""),
+						r.get("persona", ""),
+						r.get("description", ""),
+					]
+				).lower()
+				if query not in haystack:
+					continue
+			items.append((GeminiHandler.format_voice_label(r), r["id"]))
+		populate_choice(self.voice_sel, items)
+		self._select_voice_in_list(target_voice)
+
+	def onGeminiVoiceFilterChanged(self, event):
+		self._apply_gemini_voice_filter()
+
+	def onFetchGeminiVoices(self, event):
+		from ..ai.providers.gemini import GeminiHandler
+
+		if getattr(self, "_fetching_gemini_voices", False):
+			return
+		key_val = ""
+		if hasattr(self, "apiKeyCtrl_visible") and self.apiKeyCtrl_visible.IsShown():
+			key_val = self.apiKeyCtrl_visible.GetValue().strip()
+		elif hasattr(self, "apiKeyCtrl_hidden"):
+			key_val = self.apiKeyCtrl_hidden.GetValue().strip()
+		if key_val:
+			key_val = [k.strip() for k in re.split(r"[\n,]+", key_val) if k.strip()][0]
+
+		self._fetching_gemini_voices = True
+		# Translators: Status message spoken when fetching the Gemini voice library.
+		ui.message(_("Fetching Gemini voices..."))
+
+		def _worker():
+			try:
+				voices = GeminiHandler.fetch_voices(key=key_val or None)
+				wx.CallAfter(self._on_gemini_voices_fetched, voices, None)
+			except Exception as e:
+				wx.CallAfter(self._on_gemini_voices_fetched, None, str(e))
+
+		threading.Thread(target=_worker, daemon=True).start()
+
+	def _on_gemini_voices_fetched(self, voices, err_msg):
+		try:
+			self._fetching_gemini_voices = False
+			if err_msg or not voices:
+				# Translators: Error message when fetching Gemini voices fails.
+				show_error_dialog(_("Failed to fetch Gemini voices: {error}").format(error=err_msg or _("No API Keys.")))
+				return
+			self._populate_gemini_voices()
+			# Translators: Spoken status message after fetching Gemini voices. {count} is the number of voices loaded.
+			ui.message(_("Loaded {count} Gemini voices.").format(count=len(voices)))
+		except (RuntimeError, Exception):
+			pass
+
+	def _refresh_openrouter_voices(self, tts_model, req_id):
+		try:
+			voices = AIHandler.get_voices("openrouter", model=tts_model) or vision_config.GEMINI_VOICES
+			wx.CallAfter(self._on_openrouter_voices_fetched, req_id, voices)
+		except Exception as e:
+			log.warning(f"Background OpenRouter voice refresh failed: {e}")
+
+	def _on_openrouter_voices_fetched(self, req_id, voices):
+		try:
+			if req_id != getattr(self, "_or_voice_req_id", 0):
+				return
+			if self._get_selected_provider() != "openrouter":
+				return
+			if not hasattr(self, "voice_sel") or not self.voice_sel:
+				return
+			self.voice_sel.Freeze()
+			try:
+				self.voice_sel.Clear()
+				if voices:
+					labels = [f"{v[0]} - {v[1]}" if v[0] != v[1] else v[0] for v in voices]
+					self.voice_sel.Append(labels)
+					for idx, v in enumerate(voices):
+						self.voice_sel.SetClientData(idx, v[0])
+			finally:
+				self.voice_sel.Thaw()
 			curr_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
 			self._select_voice_in_list(curr_voice)
+		except RuntimeError:
+			pass
+		except Exception as e:
+			log.warning(f"Failed to populate OpenRouter voices: {e}")
 
 	def _refresh_minimax_voices(self):
 		try:
@@ -1146,14 +1420,30 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.lbl_advVideo.Show(live_supported)
 			self.advLiveModel.Show(live_supported)
 			self.lbl_advLive.Show(live_supported)
+			self.advLiveTranslateModel.Show(live_supported)
+			self.lbl_advLiveTranslate.Show(live_supported)
 			self.advLiveDictationModel.Show(live_supported)
 			self.lbl_advLiveDictation.Show(live_supported)
 
 		self.voice_sel.Show(tts_supported)
 		self.lbl_voice.Show(tts_supported)
+		show_gemini_voices = provider == "gemini"
+		for attr in (
+			"lbl_gemini_voice_lang",
+			"gemini_voice_lang",
+			"lbl_gemini_voice_search",
+			"gemini_voice_search",
+			"btn_fetch_voices",
+		):
+			if hasattr(self, attr):
+				getattr(self, attr).Show(show_gemini_voices)
+		if hasattr(self, "docBox") and self.docBox:
+			self.docBox.Layout()
 		self.btn_fetch.Show(True)
 		if hasattr(self, "btn_gemini_keys"):
 			self.btn_gemini_keys.Show(provider == "gemini")
+		if hasattr(self, "openrouterDirectPdf"):
+			self.openrouterDirectPdf.Show(provider == "openrouter")
 
 		has_fetched_models = self.model.GetCount() > 0
 		if is_custom:
@@ -1248,8 +1538,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		if p:
 			p.Layout()
 		show_batch_size = False
-		if provider == "gemini" or provider == "mistral":
+		if provider in ("gemini", "mistral"):
 			show_batch_size = True
+		elif provider == "openrouter":
+			show_batch_size = bool(getattr(self, "openrouterDirectPdf", None) and self.openrouterDirectPdf.Value)
 		elif provider == "custom":
 			custom_type_idx = self.customType.GetSelection()
 			if custom_type_idx != wx.NOT_FOUND:
@@ -1264,6 +1556,21 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.lbl_batch.Show(show_batch_size)
 		self.batch_size.Show(show_batch_size)
 
+		show_local_downscale = provider == "custom" and is_local_custom_url(self.customUrl.Value.strip())
+		for attr in ("customLocalDownscale", "lbl_localRes", "customLocalRes"):
+			if hasattr(self, attr):
+				getattr(self, attr).Show(show_local_downscale)
+		if show_local_downscale and hasattr(self, "customLocalDownscale"):
+			enabled = self.customLocalDownscale.Value
+			self.lbl_localRes.Enable(enabled)
+			self.customLocalRes.Enable(enabled)
+		self.customBox.Layout()
+
+	def onCustomLocalDownscaleChange(self, event):
+		enabled = self.customLocalDownscale.Value
+		self.lbl_localRes.Enable(enabled)
+		self.customLocalRes.Enable(enabled)
+
 	def onCustomUploadSupportChange(self, event):
 		self.updateCustomFieldsVisibility("custom")
 
@@ -1274,27 +1581,49 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		if p:
 			p.Layout()
 
+	def _stop_provider_change_timer(self):
+		timer = getattr(self, "_provider_change_timer", None)
+		if timer is not None:
+			try:
+				timer.Stop()
+			except Exception:
+				pass
+			self._provider_change_timer = None
+
+	def _flush_provider_change(self):
+		if getattr(self, "_provider_change_timer", None) is not None:
+			self._stop_provider_change_timer()
+			self._apply_provider_change(self._get_selected_provider())
+
+	def _apply_provider_change(self, p_name):
+		self._provider_change_timer = None
+		try:
+			if p_name != self._get_selected_provider():
+				return
+			self.Freeze()
+			try:
+				self.refreshModelList(p_name)
+				self.updateVoiceList(p_name)
+				self.updateCustomFieldsVisibility(p_name)
+			finally:
+				self.Thaw()
+				p = self.connectionBox.GetParent()
+				if p:
+					p.Layout()
+			self._update_live_thinking_visibility()
+		except RuntimeError:
+			pass
+
 	def onProviderChange(self, event):
-		p_idx = self.provider_sel.GetSelection()
-		p_name = PROVIDERS[p_idx]
+		p_name = self._get_selected_provider()
 
 		key_name = provider_key_name(p_name)
 		val = nvda_config.conf["VisionAssistant"].get(key_name, "")
+		self.apiKeyCtrl_hidden.SetValue(val)
+		self.apiKeyCtrl_visible.SetValue(val)
 
-		self.Freeze()
-		try:
-			self.apiKeyCtrl_hidden.SetValue(val)
-			self.apiKeyCtrl_visible.SetValue(val)
-
-			self.refreshModelList(p_name)
-			self.updateVoiceList(p_name)
-			self.updateCustomFieldsVisibility(p_name)
-		finally:
-			self.Thaw()
-			p = self.connectionBox.GetParent()
-			if p:
-				p.Layout()
-		self._update_live_thinking_visibility()
+		self._stop_provider_change_timer()
+		self._provider_change_timer = wx.CallLater(120, self._apply_provider_change, p_name)
 
 	def onCustomTypeChange(self, event):
 		self.updateCustomFieldsVisibility("custom")
@@ -1377,12 +1706,11 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		wx.MessageBox(err_msg, _("Error"), wx.OK | wx.ICON_ERROR)
 
 	def onFetchModels(self, event):
-		p_idx = self.provider_sel.GetSelection()
-		p_name = PROVIDERS[p_idx]
+		self._flush_provider_change()
+		p_name = self._get_selected_provider()
 
 		val = self.apiKeyCtrl_visible.Value if self.showApiCheck.IsChecked() else self.apiKeyCtrl_hidden.Value
 		k_key = provider_key_name(p_name)
-		# Fetching needs these values in the config, but Cancel must undo them.
 		self._remember_conf_values(
 			k_key,
 			"active_provider",
@@ -1468,6 +1796,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advOperatorModel.Clear()
 		self.advVideoModel.Clear()
 		self.advLiveModel.Clear()
+		self.advLiveTranslateModel.Clear()
 		self.advLiveDictationModel.Clear()
 
 		for cb in (
@@ -1478,6 +1807,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			self.advOperatorModel,
 			self.advVideoModel,
 			self.advLiveModel,
+			self.advLiveTranslateModel,
 			self.advLiveDictationModel,
 		):
 			try:
@@ -1495,10 +1825,46 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.advOperatorModel.Append(default_main_label, "")
 		self.advVideoModel.Append(default_main_label, "")
 		self.advLiveModel.Append(auto_task_label, "")
+		self.advLiveTranslateModel.Append(auto_task_label, "")
 		self.advLiveDictationModel.Append(auto_task_label, "")
 		self.advTtsModel.Append(auto_task_label, "")
 
 		self._current_model_ids = []
+
+	def _populate_model_combos(self, p_name, all_models):
+		is_gemini = p_name == "gemini"
+		tts_supported = AIHandler.is_tts_supported(p_name)
+		combo_specs = (
+			("main", self.model, False, False),
+			("ocr", self.advOcrModel, False, False),
+			("stt", self.advSttModel, False, False),
+			("tts", self.advTtsModel, False, True),
+			("operator", self.advOperatorModel, False, False),
+			("video", self.advVideoModel, True, False),
+			("live", self.advLiveModel, True, False),
+			("live_translate", self.advLiveTranslateModel, True, False),
+			("live_dictation", self.advLiveDictationModel, True, False),
+		)
+		self.connectionBox.Freeze()
+		try:
+			self._reset_advanced_model_lists()
+			for task_name, cb, gemini_only, tts_only in combo_specs:
+				if (gemini_only and not is_gemini) or (tts_only and not tts_supported):
+					continue
+				items = AIHandler.filter_models(p_name, all_models, task=task_name)
+				if not items:
+					continue
+				start_idx = cb.GetCount()
+				cb.Append([m_name for _m_id, m_name in items])
+				for offset, (m_id, _m_name) in enumerate(items):
+					cb.SetClientData(start_idx + offset, m_id)
+					if task_name == "main":
+						self._current_model_ids.append(m_id)
+			for _task_name, cb, _gemini_only, _tts_only in combo_specs:
+				cb._all_models_backup = [(cb.GetString(i), cb.GetClientData(i)) for i in range(cb.GetCount())]
+			self._all_models_backup = list(getattr(self.model, "_all_models_backup", []))
+		finally:
+			self.connectionBox.Thaw()
 
 	def _on_fetch_models_complete(self, p_name, models_info):
 		self.btn_fetch.Enable()
@@ -1512,48 +1878,17 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				self.advOperatorModel,
 				self.advVideoModel,
 				self.advLiveModel,
+				self.advLiveTranslateModel,
 				self.advLiveDictationModel,
 			):
 				prev_routing[attr] = self._current_combo_id(attr)
-			self.model.Freeze()
-			self._reset_advanced_model_lists()
-			storage_parts = [f"{m_id}|{m_name}" for m_id, m_name in models_info]
+			storage_parts = [
+				f"{str(m_id).replace(',', ' ').replace('|', '-')}|{str(m_name).replace(',', ' ').replace('|', '-')}"
+				for m_id, m_name in models_info
+			]
 			nvda_config.conf["VisionAssistant"][f"{p_name}_models_list"] = ",".join(storage_parts)
 
-			main_models = AIHandler.filter_models(p_name, models_info, task="main")
-			for m_id, m_name in main_models:
-				self.model.Append(m_name, m_id)
-				self._current_model_ids.append(m_id)
-
-			ocr_models = AIHandler.filter_models(p_name, models_info, task="ocr")
-			for m_id, m_name in ocr_models:
-				self.advOcrModel.Append(m_name, m_id)
-
-			stt_models = AIHandler.filter_models(p_name, models_info, task="stt")
-			for m_id, m_name in stt_models:
-				self.advSttModel.Append(m_name, m_id)
-
-			tts_models = AIHandler.filter_models(p_name, models_info, task="tts")
-			for m_id, m_name in tts_models:
-				self.advTtsModel.Append(m_name, m_id)
-
-			op_models = AIHandler.filter_models(p_name, models_info, task="operator")
-			for m_id, m_name in op_models:
-				self.advOperatorModel.Append(m_name, m_id)
-
-			vid_models = AIHandler.filter_models(p_name, models_info, task="video")
-			for m_id, m_name in vid_models:
-				self.advVideoModel.Append(m_name, m_id)
-
-			live_models = AIHandler.filter_models(p_name, models_info, task="live")
-			for m_id, m_name in live_models:
-				self.advLiveModel.Append(m_name, m_id)
-
-			live_dict_models = AIHandler.filter_models(p_name, models_info, task="live_dictation")
-			for m_id, m_name in live_dict_models:
-				self.advLiveDictationModel.Append(m_name, m_id)
-
-			self.model.Thaw()
+			self._populate_model_combos(p_name, models_info)
 
 			self._restore_combo(self.model, prev_main)
 			for attr in (
@@ -1563,23 +1898,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				self.advOperatorModel,
 				self.advVideoModel,
 				self.advLiveModel,
+				self.advLiveTranslateModel,
 				self.advLiveDictationModel,
 			):
 				self._restore_combo(attr, prev_routing.get(attr))
-
-			for cb in (
-				self.model,
-				self.advOcrModel,
-				self.advSttModel,
-				self.advTtsModel,
-				self.advOperatorModel,
-				self.advVideoModel,
-				self.advLiveModel,
-				self.advLiveDictationModel,
-			):
-				cb._all_models_backup = [(cb.GetString(i), cb.GetClientData(i)) for i in range(cb.GetCount())]
-
-			self._all_models_backup = list(getattr(self.model, "_all_models_backup", []))
 
 			self.updateVoiceList(p_name)
 
@@ -1599,7 +1921,6 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			wx.CallAfter(target_ctrl.SetFocus)
 
 	def refreshModelList(self, p_name):
-		self._reset_advanced_model_lists()
 		saved_models_raw = nvda_config.conf["VisionAssistant"].get(f"{p_name}_models_list", "")
 		all_models = []
 		if saved_models_raw:
@@ -1612,55 +1933,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			for m_name, m_id in vision_config.MODELS:
 				all_models.append((m_id, m_name))
 
-		main_models = AIHandler.filter_models(p_name, all_models, task="main")
-		for m_id, m_name in main_models:
-			self.model.Append(m_name, m_id)
-			self._current_model_ids.append(m_id)
-
-		ocr_models = AIHandler.filter_models(p_name, all_models, task="ocr")
-		for m_id, m_name in ocr_models:
-			self.advOcrModel.Append(m_name, m_id)
-
-		stt_models = AIHandler.filter_models(p_name, all_models, task="stt")
-		for m_id, m_name in stt_models:
-			self.advSttModel.Append(m_name, m_id)
-
-		tts_models = AIHandler.filter_models(p_name, all_models, task="tts")
-		for m_id, m_name in tts_models:
-			self.advTtsModel.Append(m_name, m_id)
-
-		op_models = AIHandler.filter_models(p_name, all_models, task="operator")
-		for m_id, m_name in op_models:
-			self.advOperatorModel.Append(m_name, m_id)
-
-		vid_models = AIHandler.filter_models(p_name, all_models, task="video")
-		for m_id, m_name in vid_models:
-			self.advVideoModel.Append(m_name, m_id)
-
-		live_models = AIHandler.filter_models(p_name, all_models, task="live")
-		for m_id, m_name in live_models:
-			self.advLiveModel.Append(m_name, m_id)
-
-		live_dict_models = AIHandler.filter_models(p_name, all_models, task="live_dictation")
-		for m_id, m_name in live_dict_models:
-			self.advLiveDictationModel.Append(m_name, m_id)
-
-		for m_id, m_name in all_models:
+		self._populate_model_combos(p_name, all_models)
+		for m_id, _m_name in all_models:
 			if m_id not in self._current_model_ids:
 				self._current_model_ids.append(m_id)
-
-		for cb in (
-			self.model,
-			self.advOcrModel,
-			self.advSttModel,
-			self.advTtsModel,
-			self.advOperatorModel,
-			self.advVideoModel,
-			self.advLiveModel,
-			self.advLiveDictationModel,
-		):
-			cb._all_models_backup = [(cb.GetString(i), cb.GetClientData(i)) for i in range(cb.GetCount())]
-		self._all_models_backup = list(getattr(self.model, "_all_models_backup", []))
 
 		m_key = provider_model_name(p_name)
 		curr_model = self._temp_models.get(p_name, nvda_config.conf["VisionAssistant"].get(m_key, ""))
@@ -1688,6 +1964,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		if self._live_supported_for(p_name):
 			routing_map.append((self.advVideoModel, f"{p_name}_video_model"))
 			routing_map.append((self.advLiveModel, f"{p_name}_live_model"))
+			routing_map.append((self.advLiveTranslateModel, f"{p_name}_live_translate_model"))
 			routing_map.append((self.advLiveDictationModel, f"{p_name}_live_dictation_model"))
 		for attr, conf_key in routing_map:
 			saved_id = nvda_config.conf["VisionAssistant"].get(conf_key, "")
@@ -1705,7 +1982,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 	def onToggleAdvanced(self, event):
 		p_idx = self.provider_sel.GetSelection()
 		if p_idx != wx.NOT_FOUND:
-			p_name = PROVIDERS[p_idx]
+			p_name = self._get_selected_provider()
 			self.updateCustomFieldsVisibility(p_name)
 
 	def onToggleApiVisibility(self, event):
@@ -1725,8 +2002,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			voice_id = self.voice_sel.GetClientData(sel)
 			p_idx = self.provider_sel.GetSelection()
 			if p_idx != wx.NOT_FOUND:
-				p_name = PROVIDERS[p_idx]
-				if p_name == "custom":
+				p_name = self._get_selected_provider()
+				if p_name == "gemini":
+					self._selected_gemini_voice = voice_id
+				elif p_name == "custom":
 					self.customTtsVoice.SetValue(voice_id)
 
 	def onCustomUrlChange(self, event):
@@ -1734,7 +2013,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self._all_models_backup = []
 		p_idx = self.provider_sel.GetSelection()
 		if p_idx != wx.NOT_FOUND:
-			p_name = PROVIDERS[p_idx]
+			p_name = self._get_selected_provider()
+			if hasattr(self, "openrouterDirectPdf"):
+				nvda_config.conf["VisionAssistant"]["openrouter_direct_pdf"] = self.openrouterDirectPdf.Value
+
 			if p_name == "custom":
 				nvda_config.conf["VisionAssistant"]["custom_models_list"] = ""
 				self.updateCustomFieldsVisibility("custom")
@@ -1769,8 +2051,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		proxy_user = (self.proxyUsername.Value or "").strip()
 		proxy_pass = (self.proxyPassword.Value or "").strip()
 
-		p_idx = self.provider_sel.GetSelection()
-		provider = PROVIDERS[p_idx] if p_idx != wx.NOT_FOUND else "gemini"
+		provider = self._get_selected_provider()
 
 		active_key = (
 			self.apiKeyCtrl_visible.Value if self.showApiCheck.IsChecked() else self.apiKeyCtrl_hidden.Value
@@ -1900,8 +2181,8 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.livePanel.Layout()
 
 	def isValid(self):
-		p_idx = self.provider_sel.GetSelection()
-		p_name = PROVIDERS[p_idx] if p_idx != wx.NOT_FOUND else "gemini"
+		self._flush_provider_change()
+		p_name = self._get_selected_provider()
 		if self._live_supported_for(p_name):
 			if self.pttCheck.Value and not normalize_ptt_key(self.pttKeyCtrl.Value):
 				gui.messageBox(
@@ -1937,6 +2218,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				backup[key] = conf.get(key)
 
 	def onDiscard(self):
+		self._stop_provider_change_timer()
 		self._stop_ptt_capture()
 		backup = self.__dict__.pop("_conf_backup", None) or {}
 		conf = nvda_config.conf["VisionAssistant"]
@@ -1948,6 +2230,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 				log.debug(f"Restoring setting {key} on cancel failed: {e}")
 
 	def onSave(self):
+		self._flush_provider_change()
 		self._stop_ptt_capture()
 		self.__dict__.pop("_conf_backup", None)
 		try:
@@ -1955,8 +2238,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		except Exception as e:
 			log.debug(f"Config spec refresh failed: {e}")
 		try:
-			p_idx = self.provider_sel.GetSelection()
-			p_name = PROVIDERS[p_idx]
+			p_name = self._get_selected_provider()
 			nvda_config.conf["VisionAssistant"]["active_provider"] = p_name
 
 			val = (
@@ -1969,6 +2251,9 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 			m_key = provider_model_name(p_name)
 			has_fetched_models = self.model.GetCount() > 0
+			if hasattr(self, "openrouterDirectPdf"):
+				nvda_config.conf["VisionAssistant"]["openrouter_direct_pdf"] = self.openrouterDirectPdf.Value
+
 			if p_name == "custom":
 				model_val = ""
 				if has_fetched_models and self.model.GetSelection() != wx.NOT_FOUND:
@@ -1994,11 +2279,15 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 			if self._live_supported_for(p_name):
 				routing_save.append((self.advVideoModel, f"{p_name}_video_model"))
 				routing_save.append((self.advLiveModel, f"{p_name}_live_model"))
+				routing_save.append((self.advLiveTranslateModel, f"{p_name}_live_translate_model"))
 				routing_save.append((self.advLiveDictationModel, f"{p_name}_live_dictation_model"))
 			for attr, conf_key in routing_save:
 				idx = attr.GetSelection()
 				if idx != wx.NOT_FOUND:
 					nvda_config.conf["VisionAssistant"][conf_key] = attr.GetClientData(idx)
+
+			if hasattr(self, "openrouterDirectPdf"):
+				nvda_config.conf["VisionAssistant"]["openrouter_direct_pdf"] = self.openrouterDirectPdf.Value
 
 			if p_name == "custom":
 				nvda_config.conf["VisionAssistant"]["custom_api_url"] = self.customUrl.Value.strip()
@@ -2006,6 +2295,14 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 					"openai" if self.customType.GetSelection() == 0 else "gemini"
 				)
 				nvda_config.conf["VisionAssistant"]["custom_upload_support"] = self.customUploadSupport.Value
+				nvda_config.conf["VisionAssistant"]["custom_local_image_downscale"] = (
+					self.customLocalDownscale.Value
+				)
+				res_sel = self.customLocalRes.GetSelection()
+				if res_sel != wx.NOT_FOUND:
+					nvda_config.conf["VisionAssistant"]["custom_local_image_max_width"] = (
+						self.customLocalRes.GetClientData(res_sel)
+					)
 				nvda_config.conf["VisionAssistant"]["use_advanced_endpoints"] = (
 					self.useAdvancedEndpoints.Value
 				)
@@ -2558,10 +2855,10 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 
 	def _reloadControlsFromConfig(self):
 		conf = nvda_config.conf["VisionAssistant"]
-		providers = PROVIDERS
+		codes = getattr(self, "_provider_codes", None) or PROVIDERS
 		curr_p = conf.get("active_provider", "gemini")
 		try:
-			p_idx = next(i for i, x in enumerate(providers) if x == curr_p)
+			p_idx = codes.index(curr_p)
 		except Exception:
 			p_idx = 0
 		self.provider_sel.SetSelection(p_idx)
@@ -2578,6 +2875,8 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		self.customType.SetSelection(0 if conf.get("custom_api_type", "openai") == "openai" else 1)
 		self.customModelName.SetValue(conf.get("custom_model_name", ""))
 		self.customUploadSupport.SetValue(conf.get("custom_upload_support", False))
+		if hasattr(self, "openrouterDirectPdf"):
+			self.openrouterDirectPdf.SetValue(conf.get("openrouter_direct_pdf", False))
 		self.useAdvancedEndpoints.SetValue(conf.get("use_advanced_endpoints", False))
 		self.customModelsUrl.SetValue(conf.get("custom_models_url", ""))
 		self.customOcrUrl.SetValue(conf.get("custom_ocr_url", ""))
@@ -2792,12 +3091,7 @@ class SettingsPanel(gui.settingsDialogs.SettingsPanel):
 		if sel != wx.NOT_FOUND:
 			model_id = cb.GetClientData(sel)
 			if cb == getattr(self, "model", None):
-				p_idx = (
-					getattr(self, "provider_sel", None).GetSelection()
-					if getattr(self, "provider_sel", None)
-					else -1
-				)
-				if p_idx == 4 and model_id:
+				if self._get_selected_provider() == "custom" and model_id:
 					self.customModelName.SetValue(model_id)
 			return
 

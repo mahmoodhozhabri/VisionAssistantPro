@@ -124,6 +124,8 @@ To prevent keyboard conflicts, this add-on uses a **Command Layer**.
 | **R**            | Text Refiner                                      | Summarize, Fix Grammar, Explain, or run **Custom Prompts**.                                                                                                                                                                                       |
 | **V**            | Object Vision                                     | Describes the current navigator object.                                                                                                                                                                                                           |
 | **O**            | Full Screen Vision                                | Analyzes the entire screen layout and content.                                                                                                                                                                                                    |
+| **Shift + O**    | スクリーンショットをチャット送信                                  | スクリーンショットを撮影し、アクティブまたは最後のチャットに添付します。チャットがない場合は新しいチャットを開始します。                                                                                                                                                                                                      |
+| **Control + O**  | **アンビエントオブザーバー**                                  | 画面の監視や音声の聴き取りを行うバックグラウンドアシスタントを開始または停止します。                                                                                                                                                                                                                        |
 | **Shift + V**    | Video Analysis                                    | Analyze local video files or online **YouTube**, **Instagram**, **TikTok**, or **Twitter (X)** videos.                                                                                                                         |
 | **Control + V**  | Local Video Recording                             | Records a silent video of your screen and analyzes the actions and layout.                                                                                                                                                                        |
 | **D**            | Document Reader                                   | Advanced reader for PDF, images, and plain text/HTML files with page range selection.                                                                                                                                                             |
@@ -353,7 +355,7 @@ _(注意: この機能は、Google GeminiおよびGemini互換のカスタムプ
 _(Note: This feature is exclusive to Google Gemini and Gemini-compatible Custom providers)._
 _（注：この機能はGoogle GeminiおよびGemini互換のカスタムプロバイダー専用です。）_
 
-- **Activation:** Press **Shift+O** in the Command Layer to open the Ambient Observer dialog; press it again to stop the observer.
+- **アクティベーション:** コマンドレイヤーで **Control+O** を押すと、アンビエントオブザーバーダイアログが開きます。もう一度押すとオブザーバーが停止します。
 - **モード:** **音声翻訳のみ**（聞き取った音声を翻訳）、**画面ウォッチャーのみ**（画面の変化を報告）、**Webcamウォッチャーのみ**（カメラ映像とプッシュ・オブ・トーク機能を持つライブアシスタントウィンドウを開き、カメラに映っているものについて質問できます）があります。
 - **音声ソース:** 音声モードでは、**マイク**または\*\*システム音声（ループバック）\*\*のどちらを翻訳するかを選択します。小さなループバックライブラリは、初回使用時に許可を得た上で一度だけダウンロードされます。**音声ソース:** 音声モードでは、**マイク**または\*\*システム音声（ループバック）\*\*のどちらを翻訳するかを選択します。小さなループバックライブラリは、初回使用時に許可を得た上で一度だけダウンロードされます。 The small loopback library is downloaded once on first use, with your permission.
 - **コンテキスト:** 画面およびWebcamモードでは、任意の**何をしているか**オプション（映画鑑賞、会議や通話への参加、ラベルの読取り、身だしなみの確認など）を選択して報告の焦点を絞ることができます。また、独自のコンテキストを入力することもできます。
@@ -470,11 +472,23 @@ When opening a GitHub issue or asking for support, please include details about 
 - **Schalkefan**
 - **Rainer Brell**
 - **Martin Kirchner**
+- **Sylwester**
 - **[avalai.org](https://avalai.org)**
 
 経済的にプロジェクトを支援し、ここに名前を掲載したい場合は、NVDAの「ツール」メニュー（「Vision Assistant」サブメニュー）またはインストール後のセットアッププロセスで\*\*寄付（Donate）\*\*オプションを見つけることができます。
 
 ---
+
+## 2026.09.01 の変更点
+
+- **Gemini音声ライブラリの拡張**: ドキュメント設定に言語およびキーワードフィルタリングを備えたGeminiの事前構築済み音声ライブラリ（53言語で2,150種類以上の音声）の取得とキャッシュのサポートを追加しました。ライブアシスタント、ライブドキュメントリーダー、ドキュメントリーダー、メディアナレーション、クイック設定全体で統合されています。
+- **スクリーンショットをチャットに送信 (`Shift+O`)**: コマンドレイヤー (`NVDA+Shift+V`) に `Shift+O` を追加し、現在の画面をキャプチャしてアクティブまたは呼び出されたチャット（カスタムプロンプトを含む）に添付できるようにしました。編集可能な **チャットスクリーンショットのフォローアップ (Chat Screenshot Follow-up)** プロンプトを自動送信し、**直接出力（チャットウィンドウなし）** を尊重します。チャットが存在しない場合は、スクリーンショットを添付して新しいチャットを開始します。（**アンビエントオブザーバー** を `Shift+O` から `Control+O` に移動しました。）(**アンビエントオブザーバー**のショートカットを `Shift+O` から `Control+O` に変更しました。)
+- **チャットでのクリップボード画像貼り付け (`Ctrl+V`)**: チャット入力ボックスで `Ctrl+V` を押すと、クリップボードのビットマップやコピーされた画像ファイルをメッセージに直接添付できるようになりました。
+- **ローカルカスタムAI向けの画像ダウンサイジング**: カスタムプロバイダーオプション（`localhost` / `127.0.0.1` エンドポイントでデフォルト有効）に設定を追加しました。ビジョン、カスタムプロンプト、CAPTCHA、チャットリクエスト全体で、画像を選択可能な最大解像度（`1024px` ～ `432px`）にダウンサイジングします。
+- **ライブおよびディクテーションのデフォルトモデルの更新 (`gemini-live-1`, `gemini-live-duplex-1`, `gemini-transcribe-live-1`)**: デフォルトのライブモデルを `gemini-live-1` に、デフォルトのライブディクテーションモデルを `gemini-transcribe-live-1` に更新しました。また、`gemini-live-duplex-1` の全二重音声・ビデオセッション用のライブインタラクションAPIサポート（キーローテーション付き）を追加しました。
+- **ライブ翻訳モデルルーティング**: **詳細モデルルーティング** および **クイック設定** に **ライブ翻訳モデル (Live Translation Model)** セレクターを追加し、ライブ音声翻訳およびアンビエントオブザーバーの音声翻訳で使用するモデルを設定できるようにしました。
+- **ドキュメントリーダーでの検索可能なPDFエクスポート**: ドキュメントリーダーおよびライブドキュメントリーダーの保存ダイアログのエクスポート形式として **PDFファイル (`*.pdf`)** を追加し、認識されたMarkdownコンテンツからクリーンで検索可能なテキストベースのPDFを生成できるようにしました。
+- **AIプロバイダーの拡張 (OpenRouter、Claude、DeepSeek、Ollama Cloud、Qwen、Zhipu AI、Kimi、SiliconFlow、Baichuan、Hunyuan)**: ネイティブPDF (`type: "file"`) および音声 (`input_audio`) サポートを備えたOpenRouterを含む10個の新しいOpenAI互換AIプロバイダーを追加しました。また、非Geminiプロバイダーおよび非ブロックモデルリスト読み込み向けのスマートなクイック設定フィルタリングも追加しています。
 
 ## Changes for 2026.12.03
 

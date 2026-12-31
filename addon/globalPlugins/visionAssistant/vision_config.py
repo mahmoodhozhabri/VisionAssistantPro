@@ -14,12 +14,23 @@ GITHUB_REPO = "mahmoodhozhabri/VisionAssistantPro"
 # --- Constants & Config ---
 
 # Default API Endpoints
-DEFAULT_LIVE_MODEL = "gemini-4-live"
+DEFAULT_LIVE_MODEL = "gemini-live-1"
+DEFAULT_LIVE_TRANSLATE_MODEL = "gemini-4-live-translate"
 
 DEFAULT_API_URLS = {
 	"mistral": "https://api.mistral.ai",
 	"openai": "https://api.openai.com",
+	"claude": "https://api.anthropic.com/v1",
+	"openrouter": "https://openrouter.ai/api",
+	"deepseek": "https://api.deepseek.com/v1",
 	"groq": "https://api.groq.com/openai",
+	"ollama": "https://ollama.com/v1",
+	"qwen": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+	"zhipu": "https://open.bigmodel.cn/api/paas/v4",
+	"kimi": "https://api.moonshot.cn/v1",
+	"siliconflow": "https://api.siliconflow.cn/v1",
+	"baichuan": "https://api.baichuan-ai.com/v1",
+	"hunyuan": "https://api.hunyuan.cloud.tencent.com/v1",
 	"gemini": "https://generativelanguage.googleapis.com",
 	"minimax": "https://api.minimax.io/v1",
 }
@@ -85,8 +96,9 @@ MODELS = [
 	# --- 2. Current Standard (Free & Fast) ---
 	# Translators: Prefix for AI models with free usage tier.
 	(_("[Free]") + " Gemini 4 Hydrogen", "gemini-4-hydrogen"),
+	(_("[Free]") + " Gemini 4 Helium", "gemini-4-helium"),
 	(_("[Free]") + " Gemini 3.8 Flash", "gemini-3.8-flash"),
-	(_("[Free]") + " Gemini 3.1 Flash Lite", "gemini-3.1-flash-lite"),
+	(_("[Free]") + " Gemini 3.5 Flash Lite", "gemini-3.5-flash-lite"),
 	# --- 3. High Intelligence (Paid/Pro/Preview) ---
 	# Translators: Prefix for high-intelligence Pro AI models.
 	(_("[Pro]") + " Gemini 4 Carbon", "gemini-4-carbon"),
@@ -185,6 +197,7 @@ try:
 	OCR_PROGRESS_FILE = os.path.join(DATA_DIR, "ocr_progress.json")
 	HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
 	GEMINI_FILE_CACHE_FILE = os.path.join(DATA_DIR, "gemini_file_cache.json")
+	GEMINI_VOICES_CACHE_FILE = os.path.join(DATA_DIR, "gemini_voices_cache.json")
 	OCR_TEXT_CACHE_FILE = os.path.join(DATA_DIR, "ocr_text_cache.json")
 	SERIES_FILE = os.path.join(DATA_DIR, "series.json")
 	VIDEO_FILE_CACHE_FILE = os.path.join(DATA_DIR, "video_file_cache.json")
@@ -194,6 +207,7 @@ except Exception:
 	OCR_PROGRESS_FILE = f"{ADDON_NAME}_ocr_progress.json"
 	HISTORY_FILE = f"{ADDON_NAME}_history.json"
 	GEMINI_FILE_CACHE_FILE = f"{ADDON_NAME}_gemini_file_cache.json"
+	GEMINI_VOICES_CACHE_FILE = f"{ADDON_NAME}_gemini_voices_cache.json"
 	OCR_TEXT_CACHE_FILE = f"{ADDON_NAME}_ocr_text_cache.json"
 	SERIES_FILE = f"{ADDON_NAME}_series.json"
 	VIDEO_FILE_CACHE_FILE = "video_file_cache.json"
@@ -331,7 +345,15 @@ def is_auto_language(conf_key):
 	return nvda_config.conf["VisionAssistant"][conf_key] == "auto"
 
 
-DEFAULT_LIVE_TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live"
+DEFAULT_LIVE_TRANSCRIBE_MODEL = "gemini-transcribe-live-1"
+
+LOCAL_IMAGE_RESOLUTIONS = (
+	("1024px", 1024),
+	("800px", 800),
+	("640px", 640),
+	("512px", 512),
+	("432px", 432),
+)
 
 BCP47_LANGUAGE_MAP = {
 	"af": "af-ZA",
@@ -440,8 +462,18 @@ confspec = {
 	"active_provider": "string(default='gemini')",
 	"api_key": "string(default='')",
 	"openai_api_key": "string(default='')",
+	"claude_api_key": "string(default='')",
+	"openrouter_api_key": "string(default='')",
+	"deepseek_api_key": "string(default='')",
 	"mistral_api_key": "string(default='')",
 	"groq_api_key": "string(default='')",
+	"ollama_api_key": "string(default='')",
+	"qwen_api_key": "string(default='')",
+	"zhipu_api_key": "string(default='')",
+	"kimi_api_key": "string(default='')",
+	"siliconflow_api_key": "string(default='')",
+	"baichuan_api_key": "string(default='')",
+	"hunyuan_api_key": "string(default='')",
 	"minimax_api_key": "string(default='')",
 	"minimax_api_host": "string(default='https://api.minimax.io/v1')",
 	"minimax_model_name": "string(default='MiniMax-M3')",
@@ -459,6 +491,8 @@ confspec = {
 	"custom_api_type": "string(default='openai')",
 	"custom_model_name": "string(default='')",
 	"custom_upload_support": "boolean(default=False)",
+	"custom_local_image_downscale": "boolean(default=True)",
+	"custom_local_image_max_width": "integer(default=640, min=320, max=2048)",
 	"use_advanced_endpoints": "boolean(default=False)",
 	"custom_models_url": "string(default='')",
 	"custom_ocr_url": "string(default='')",
@@ -472,6 +506,7 @@ confspec = {
 	"custom_operator_model": "string(default='')",
 	"custom_video_model": "string(default='')",
 	"custom_live_model": "string(default='')",
+	"custom_live_translate_model": "string(default='')",
 	"advanced_model_routing": "boolean(default=False)",
 	"gemini_ocr_model": "string(default='')",
 	"gemini_stt_model": "string(default='')",
@@ -479,11 +514,17 @@ confspec = {
 	"gemini_operator_model": "string(default='')",
 	"gemini_video_model": "string(default='')",
 	"gemini_live_model": "string(default='')",
+	"gemini_live_translate_model": "string(default='')",
 	"gemini_live_dictation_model": "string(default='')",
 	"openai_ocr_model": "string(default='')",
 	"openai_stt_model": "string(default='')",
 	"openai_tts_model": "string(default='')",
 	"openai_operator_model": "string(default='')",
+	"openrouter_ocr_model": "string(default='')",
+	"openrouter_stt_model": "string(default='')",
+	"openrouter_tts_model": "string(default='')",
+	"openrouter_operator_model": "string(default='')",
+	"openrouter_direct_pdf": "boolean(default=False)",
 	"mistral_ocr_model": "string(default='')",
 	"mistral_stt_model": "string(default='')",
 	"mistral_tts_model": "string(default='')",
@@ -492,15 +533,74 @@ confspec = {
 	"groq_stt_model": "string(default='')",
 	"groq_tts_model": "string(default='')",
 	"groq_operator_model": "string(default='')",
-	"model_name": "string(default='gemini-flash-latest')",
+	"model_name": "string(default='gemini-4-helium')",
 	"openai_model_name": "string(default='')",
+	"openrouter_model_name": "string(default='')",
 	"mistral_model_name": "string(default='')",
 	"groq_model_name": "string(default='')",
 	"gemini_models_list": "string(default='')",
 	"openai_models_list": "string(default='')",
+	"openrouter_models_list": "string(default='')",
+	"openrouter_tts_models_list": "string(default='')",
+	"openrouter_tts_voices": "string(default='')",
+	"openrouter_model_modalities": "string(default='')",
 	"mistral_models_list": "string(default='')",
 	"groq_models_list": "string(default='')",
 	"custom_models_list": "string(default='')",
+	"claude_ocr_model": "string(default='')",
+	"claude_stt_model": "string(default='')",
+	"claude_tts_model": "string(default='')",
+	"claude_operator_model": "string(default='')",
+	"claude_model_name": "string(default='')",
+	"claude_models_list": "string(default='')",
+	"deepseek_ocr_model": "string(default='')",
+	"deepseek_stt_model": "string(default='')",
+	"deepseek_tts_model": "string(default='')",
+	"deepseek_operator_model": "string(default='')",
+	"deepseek_model_name": "string(default='')",
+	"deepseek_models_list": "string(default='')",
+	"ollama_ocr_model": "string(default='')",
+	"ollama_stt_model": "string(default='')",
+	"ollama_tts_model": "string(default='')",
+	"ollama_operator_model": "string(default='')",
+	"ollama_model_name": "string(default='')",
+	"ollama_models_list": "string(default='')",
+	"qwen_ocr_model": "string(default='')",
+	"qwen_stt_model": "string(default='')",
+	"qwen_tts_model": "string(default='')",
+	"qwen_operator_model": "string(default='')",
+	"qwen_model_name": "string(default='')",
+	"qwen_models_list": "string(default='')",
+	"zhipu_ocr_model": "string(default='')",
+	"zhipu_stt_model": "string(default='')",
+	"zhipu_tts_model": "string(default='')",
+	"zhipu_operator_model": "string(default='')",
+	"zhipu_model_name": "string(default='')",
+	"zhipu_models_list": "string(default='')",
+	"kimi_ocr_model": "string(default='')",
+	"kimi_stt_model": "string(default='')",
+	"kimi_tts_model": "string(default='')",
+	"kimi_operator_model": "string(default='')",
+	"kimi_model_name": "string(default='')",
+	"kimi_models_list": "string(default='')",
+	"siliconflow_ocr_model": "string(default='')",
+	"siliconflow_stt_model": "string(default='')",
+	"siliconflow_tts_model": "string(default='')",
+	"siliconflow_operator_model": "string(default='')",
+	"siliconflow_model_name": "string(default='')",
+	"siliconflow_models_list": "string(default='')",
+	"baichuan_ocr_model": "string(default='')",
+	"baichuan_stt_model": "string(default='')",
+	"baichuan_tts_model": "string(default='')",
+	"baichuan_operator_model": "string(default='')",
+	"baichuan_model_name": "string(default='')",
+	"baichuan_models_list": "string(default='')",
+	"hunyuan_ocr_model": "string(default='')",
+	"hunyuan_stt_model": "string(default='')",
+	"hunyuan_tts_model": "string(default='')",
+	"hunyuan_operator_model": "string(default='')",
+	"hunyuan_model_name": "string(default='')",
+	"hunyuan_models_list": "string(default='')",
 	"proxy_url": "string(default='')",
 	"proxy_mode": "string(default='auto')",
 	"proxy_username": "string(default='')",
@@ -558,7 +658,7 @@ confspec = {
 	"log_retention_hours": "integer(default=168, min=1, max=2160)",
 	"tts_voice": "string(default='Puck')",
 	"tts_engine": "string(default='standard')",
-	"last_seen_announcement_id": "string(default='3')",
+	"last_seen_announcement_id": "string(default='4')",
 }
 
 
@@ -727,6 +827,17 @@ DEFAULT_SYSTEM_PROMPTS = (
 			"Language: {response_lang}. Ensure the response is strictly in {response_lang}. "
 			"IMPORTANT: Start directly with the description content. Do not add introductory "
 			"sentences like 'Here is the analysis' or 'The image shows'."
+		),
+	},
+	{
+		"key": "chat_screenshot_followup",
+		"section": _("Vision"),
+		# Translators: Label for the prompt used when attaching a new screenshot to an ongoing chat.
+		"label": _("Chat Screenshot Follow-up"),
+		"prompt": (
+			"Analyze this new screenshot in the context of the previous conversation and the user's "
+			"initial request. Describe what is shown now and highlight any changes or new details. "
+			"Ensure the response is strictly in {response_lang}."
 		),
 	},
 	{

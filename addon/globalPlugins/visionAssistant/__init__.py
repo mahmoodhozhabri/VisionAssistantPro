@@ -176,12 +176,21 @@ class CustomLabelOverlay(NVDAObjects.NVDAObject):
 	@property
 	def name(self):
 		instance = plugin_state.plugin_instance
-		uniqueId = instance._getAppId(self) if instance else self.appModule.appName
-
-		key = _generate_object_signature(self)
 		cache = getattr(instance, "labels_cache", {})
+		cached_key = getattr(self, "_va_custom_label_key", None)
+		if cached_key:
+			app_id = getattr(self, "_va_custom_label_app", None)
+			app_labels = cache.get(app_id) if app_id else None
+			if app_labels and cached_key in app_labels:
+				return app_labels[cached_key]
+			return super().name
+
+		uniqueId = instance._getAppId(self) if instance else self.appModule.appName
+		key = _generate_object_signature(self)
 		if uniqueId in cache:
 			if key and key in cache[uniqueId]:
+				self._va_custom_label_key = key
+				self._va_custom_label_app = uniqueId
 				return cache[uniqueId][key]
 
 		return super().name
@@ -472,6 +481,8 @@ class GlobalPlugin(
 			("C", _("Attempts to solve a CAPTCHA on the screen or navigator object.")),
 			# Translators: Command layer help description for Shift+C (open chat dialog).
 			("Shift+C", _("Opens a chat dialog to directly prompt the AI with text or files.")),
+			# Translators: Command layer help description for Shift+O (attach screenshot to active/last chat).
+			("Shift+O", _("Captures a screenshot and attaches it to the active or last chat, or starts a new chat if none exists.")),
 			# Translators: Command layer help description for S (voice dictation).
 			("S", _("Records voice, transcribes it using AI, and types the result.")),
 			# Translators: Command layer help description for I (announce status).
@@ -488,8 +499,8 @@ class GlobalPlugin(
 			("H", _("Shows a list of available commands in the layer.")),
 			# Translators: Command layer help description for Control+H (history dialog).
 			("Control+H", _("Opens the History dialog to review past chats and documents.")),
-			# Translators: Command layer help description for Shift+O (Ambient Observer).
-			("Shift+O", _("Starts or stops the Ambient Observer background assistant.")),
+			# Translators: Command layer help description for Control+O (Ambient Observer).
+			("Control+O", _("Starts or stops the Ambient Observer background assistant.")),
 			# Translators: Command layer help description for Control+L (Live Assistant).
 			("Control+L", _("Starts or ends a live voice conversation with the AI assistant.")),
 			("Control+A", self._live_operator_description),
@@ -580,7 +591,6 @@ class GlobalPlugin(
 		if self.ambient_observer:
 			wx.CallLater(100, self._stop_ambient_observer)
 			return
-		# The webcam observer runs as a Live session, not as ambient_observer.
 		if getattr(self, "live_session", None) and getattr(self, "_webcam_observer", False):
 			wx.CallLater(100, self._end_live_session)
 			return
@@ -1284,14 +1294,9 @@ class GlobalPlugin(
 		except Exception as e:
 			log.warning(f"Could not save first_run_done config: {e}")
 
-		api_keys = [
-			conf.get("api_key"),
-			conf.get("openai_api_key"),
-			conf.get("mistral_api_key"),
-			conf.get("groq_api_key"),
-			conf.get("minimax_api_key"),
-			conf.get("custom_api_key"),
-		]
+		from .ai.core import PROVIDERS, provider_key_name
+
+		api_keys = [conf.get(provider_key_name(p)) for p in PROVIDERS]
 		if any(key and str(key).strip() for key in api_keys):
 			return
 
@@ -1338,11 +1343,21 @@ class GlobalPlugin(
 			return
 
 		uniqueId = self._getAppId(obj)
-		if uniqueId not in self.labels_cache:
+		app_labels = self.labels_cache.get(uniqueId)
+		if not app_labels:
+			return
+
+		try:
+			role_prefix = f"sig_{int(getattr(obj, 'role', 0))}_"
+		except Exception:
+			role_prefix = ""
+		if role_prefix and not any(k.startswith(role_prefix) or not k.startswith("sig_") for k in app_labels):
 			return
 
 		key = _generate_object_signature(obj)
-		if key and key in self.labels_cache[uniqueId]:
+		if key and key in app_labels:
+			obj._va_custom_label_key = key
+			obj._va_custom_label_app = uniqueId
 			clsList.insert(0, CustomLabelOverlay)
 			return
 
@@ -1369,6 +1384,7 @@ class GlobalPlugin(
 		"kb:t": "translateSmart",
 		"kb:r": "refineText",
 		"kb:o": "analyzeFullScreen",
+		"kb:shift+o": "attachScreenshotToChat",
 		"kb:v": "describeObject",
 		"kb:d": "analyzeDocument",
 		"kb:control+d": "startLiveDocumentReader",
@@ -1390,7 +1406,7 @@ class GlobalPlugin(
 		"kb:shift+l": "manageOrScanApp",
 		"kb:control+a": "startLiveOperator",
 		"kb:control+l": "toggleLiveAssistant",
-		"kb:shift+o": "toggleAmbientObserver",
+		"kb:control+o": "toggleAmbientObserver",
 		"kb:alt+s": "openSettings",
 		"kb:alt+q": "reportQuotaExhaustedKeys",
 		"kb:alt+m": "reportSelectedModels",

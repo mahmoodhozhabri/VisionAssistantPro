@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
+import tempfile
 import time
 import logging
 import threading
@@ -112,6 +113,7 @@ class VisionQADialog(wx.Dialog):
 			inputLbl = wx.StaticText(self, label=ask_text)
 			mainSizer.Add(inputLbl, 0, wx.ALL, 5)
 			self.inputArea = wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(-1, 60))
+			self.inputArea.Bind(wx.EVT_TEXT_PASTE, self.on_input_paste)
 			mainSizer.Add(self.inputArea, 0, wx.EXPAND | wx.ALL, 5)
 
 		btnSizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -372,6 +374,64 @@ class VisionQADialog(wx.Dialog):
 				self.attachBtn.SetLabel(_("Attach File ({count})").format(count=len(self.attached_files)))
 				# Translators: Announcement when a file is attached to chat. {name} is the file name.
 				ui.message(_("File attached: {name}").format(name=os.path.basename(path)))
+
+	def attach_file_path(self, path, auto_prompt=None):
+		if not path or not os.path.exists(path):
+			return
+		self.attached_files.append(path)
+		if path not in self._session_attachments:
+			self._session_attachments.append(path)
+		if self.attachBtn:
+			self.attachBtn.SetLabel(_("Attach File ({count})").format(count=len(self.attached_files)))
+		self.Show()
+		self.Raise()
+		self.SetFocus()
+		if getattr(self, "inputArea", None):
+			self.inputArea.SetFocus()
+			if auto_prompt:
+				self.inputArea.SetValue(auto_prompt)
+				self.onAsk(None)
+				return
+		# Translators: Announcement when a file is attached to chat. {name} is the file name.
+		ui.message(_("File attached: {name}").format(name=os.path.basename(path)))
+
+	def on_input_paste(self, event):
+		if self._try_paste_clipboard_image():
+			return
+		event.Skip()
+
+	def _try_paste_clipboard_image(self):
+		image_exts = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif")
+		try:
+			if not wx.TheClipboard.Open():
+				return False
+			try:
+				if wx.TheClipboard.IsSupported(wx.DataFormat(wx.DF_BITMAP)):
+					bmp_data = wx.BitmapDataObject()
+					if wx.TheClipboard.GetData(bmp_data):
+						bmp = bmp_data.GetBitmap()
+						if bmp and bmp.IsOk():
+							img = bmp.ConvertToImage()
+							fd, temp_path = tempfile.mkstemp(prefix="va_clip_img_", suffix=".png")
+							os.close(fd)
+							if img.SaveFile(temp_path, wx.BITMAP_TYPE_PNG):
+								self.attach_file_path(temp_path)
+								return True
+				if wx.TheClipboard.IsSupported(wx.DataFormat(wx.DF_FILENAME)):
+					file_data = wx.FileDataObject()
+					if wx.TheClipboard.GetData(file_data):
+						attached_any = False
+						for p in file_data.GetFilenames() or []:
+							if p and os.path.isfile(p) and p.lower().endswith(image_exts):
+								self.attach_file_path(p)
+								attached_any = True
+						if attached_any:
+							return True
+			finally:
+				wx.TheClipboard.Close()
+		except Exception as e:
+			log.debug(f"Clipboard image paste check failed: {e}")
+		return False
 
 	def process_question(self, question, attachments):
 		try:

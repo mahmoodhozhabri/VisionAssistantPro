@@ -387,6 +387,8 @@ class ProcessLoopbackCapture:
 		self._resample = None
 
 	def start(self):
+		if self._running and self._thread and self._thread.is_alive():
+			return
 		self._running = True
 		self._ready = threading.Event()
 		self._error = None

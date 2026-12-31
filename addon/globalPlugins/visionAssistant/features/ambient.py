@@ -14,6 +14,7 @@ from .. import vision_config
 from ..ai.live_session import LiveSession
 from ..utils import logging_utils
 from ..utils.error_contract import is_ai_error
+from ..utils.media_capture import resolve_live_model, resolve_live_translate_model
 from ..utils.system import check_screen_curtain_active, desktop_protection_reason
 from ..prompt_utils import get_prompt_text
 
@@ -202,12 +203,14 @@ class AmbientObserver:
 		model = ""
 		translation_config = None
 		if translation_mode:
-			model = TRANSLATE_MODEL
+			model = resolve_live_translate_model()
 			target_lang = vision_config.get_lang_name("target_language")
 			translation_config = {
 				"targetLanguageCode": target_code or vision_config.TARGET_CODES.get(target_lang, "en"),
 				"echoTargetLanguage": bool(conf.get("smart_swap", False)),
 			}
+		else:
+			model = resolve_live_model(allow_duplex=False)
 		source = self._last_audio_source if self.audio_enabled else "silence"
 		if translation_config:
 			session_prompt_kwargs = {"greet": False, "announce_start": False}

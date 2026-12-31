@@ -16,7 +16,15 @@ from .. import vision_config
 from ..ai.core import AIHandler
 from ..ai.live_session import LiveSession
 from ..dialogs.document import _get_live_output_device
-from ..utils.system import clean_markdown, get_file_path, is_rtl_text, markdown_to_html, show_error_dialog
+from ..utils.system import (
+	build_document_export_html,
+	clean_markdown,
+	get_file_path,
+	is_rtl_text,
+	markdown_to_html,
+	show_error_dialog,
+	write_html_to_pdf,
+)
 
 addonHandler.initTranslation()
 log = logging.getLogger(__name__)
@@ -136,15 +144,20 @@ class LiveDocumentReaderDialog(wx.Dialog):
 		# Translators: Label for the TTS voice selector in settings.
 		lbl_voice = wx.StaticText(panel, label=_("Voice:"))
 		hbox_voice.Add(lbl_voice, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
+		from ..ai.core import AIHandler
+		from ..utils.system import populate_choice
+
+		gemini_voices = AIHandler.get_voices("gemini") or vision_config.GEMINI_VOICES
 		self.voice_sel = wx.Choice(panel)
-		for v in vision_config.GEMINI_VOICES:
-			self.voice_sel.Append(f"{v[0]} - {v[1]}", v[0])
+		items = [(v[1] if v[0] in v[1] else f"{v[0]} - {v[1]}", v[0]) for v in gemini_voices]
+		populate_choice(self.voice_sel, items)
 		curr_voice = nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
 		try:
-			v_idx = next(i for i, v in enumerate(vision_config.GEMINI_VOICES) if v[0] == curr_voice)
+			v_idx = next(i for i, v in enumerate(gemini_voices) if v[0] == curr_voice)
 			self.voice_sel.SetSelection(v_idx)
 		except Exception:
-			self.voice_sel.SetSelection(0)
+			if self.voice_sel.GetCount() > 0:
+				self.voice_sel.SetSelection(0)
 		self.voice_sel.Bind(wx.EVT_CHOICE, self.on_voice_change)
 		hbox_voice.Add(self.voice_sel, 1, wx.EXPAND)
 		vbox.Add(hbox_voice, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -240,7 +253,7 @@ class LiveDocumentReaderDialog(wx.Dialog):
 		if hasattr(self, "voice_sel") and self.voice_sel:
 			sel = self.voice_sel.GetSelection()
 			if sel != wx.NOT_FOUND:
-				return vision_config.GEMINI_VOICES[sel][0]
+				return self.voice_sel.GetClientData(sel) or nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
 		return nvda_config.conf["VisionAssistant"].get("tts_voice", "Puck")
 
 	def on_voice_change(self, event=None):
@@ -848,7 +861,7 @@ class LiveDocumentReaderDialog(wx.Dialog):
 			if wx.MessageBox(msg, title, wx.YES_NO | wx.ICON_WARNING, self) != wx.YES:
 				return
 
-		wildcard = "Text File (*.txt)|*.txt|HTML File (*.html)|*.html"
+		wildcard = "Text File (*.txt)|*.txt|HTML File (*.html)|*.html|PDF File (*.pdf)|*.pdf"
 		default_name = ""
 		default_dir = ""
 		if self.v_doc and self.v_doc.file_paths:
@@ -934,15 +947,17 @@ class LiveDocumentReaderDialog(wx.Dialog):
 		if hasattr(self, "btn_save_audio") and self.btn_save_audio:
 			self.btn_save_audio.Enable()
 
-	def _save_thread(self, path, is_html):
+	def _save_thread(self, path, is_html=False):
 		try:
+			is_pdf = path.lower().endswith(".pdf")
+			use_html = bool(is_html or is_pdf)
 			include_page_nums = nvda_config.conf["VisionAssistant"].get("document_export_page_numbers", True)
 			full_content = []
 			for i in range(self.start_page, self.end_page + 1):
 				if getattr(self, "_is_stopped", False) and getattr(self, "_closing", False):
 					return
 				txt = self.page_cache.get(i, "")
-				if is_html:
+				if use_html:
 					h = markdown_to_html(txt)
 					if "<body>" in h:
 						h = h.split("<body>")[1].split("</body>")[0]
@@ -961,38 +976,14 @@ class LiveDocumentReaderDialog(wx.Dialog):
 					else:
 						sep = "" if i == self.start_page else "\n"
 						full_content.append(f"{sep}{txt}\n")
-			with open(path, "w", encoding="utf-8-sig") as f:
-				if is_html:
-					raw_body = "".join(full_content)
-					is_doc_rtl = is_rtl_text(raw_body)
-					if is_doc_rtl:
-						f.write(
-							f'<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8">'
-							f'<style>'
-							f'body{{font-family:Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl;text-align:right;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
-							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px;direction:rtl;text-align:right}}'
-							f'table{{direction:rtl;text-align:right;width:100%;border-collapse:collapse;margin-bottom:10px}}'
-							f'td,th{{border:1px solid #ccc;padding:8px;text-align:right;direction:rtl}}'
-							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace;direction:ltr;text-align:left}}'
-							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;direction:ltr}}'
-							f'</style>'
-							f'</head><body dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">{raw_body}</body></html>'
-						)
+			if is_pdf:
+				write_html_to_pdf(build_document_export_html("".join(full_content)), path)
+			else:
+				with open(path, "w", encoding="utf-8-sig") as f:
+					if is_html:
+						f.write(build_document_export_html("".join(full_content)))
 					else:
-						f.write(
-							f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8">'
-							f'<style>'
-							f'body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
-							f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}'
-							f'table{{width:100%;border-collapse:collapse;margin-bottom:10px}}'
-							f'td,th{{border:1px solid #ccc;padding:8px;text-align:left}}'
-							f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}'
-							f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}'
-							f'</style>'
-							f'</head><body>{raw_body}</body></html>'
-						)
-				else:
-					f.write("\n".join(full_content))
+						f.write("\n".join(full_content))
 			# Translators: Status label when save is complete
 			wx.CallAfter(self._set_status_label, _("Saved"))
 			# Translators: Message shown when a document file has been successfully saved to disk.

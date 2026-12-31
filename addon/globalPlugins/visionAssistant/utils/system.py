@@ -4,8 +4,11 @@ import os
 import json
 import logging
 import re
+import shutil
+import subprocess
 import tempfile
 import ctypes
+from pathlib import Path
 import html.parser
 import wx
 import winUser
@@ -239,9 +242,6 @@ def _decode_text_file(raw):
 		return raw.decode("utf-8-sig")
 	if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
 		return raw.decode("utf-16")
-	# Single-byte code pages accept almost any byte, so the first one tried
-	# wins. Try the system's own ANSI code page before the fixed fallbacks, so
-	# a Western file is not read as Arabic on a Western system and vice versa.
 	encodings = ["utf-8"]
 	ansi = _system_ansi_encoding()
 	if ansi:
@@ -545,51 +545,69 @@ def get_focused_explorer_files():
 		try:
 			shell = comtypes.client.CreateObject("Shell.Application")
 			windows = shell.Windows()
-			for win in windows:
+
+			def _extract_selected_paths(win_obj):
 				doc = None
 				selected = None
+				found = []
 				try:
-					win_hwnd = getattr(win, "HWND", None)
-					if not win_hwnd:
-						continue
-
-					is_target = win_hwnd in hwnds
-					if not is_target and is_desktop:
-						try:
-							win_cls = winUser.getClassName(win_hwnd)
-							if win_cls in ("Progman", "WorkerW"):
-								is_target = True
-						except Exception:
-							pass
-
-					if is_target:
-						doc = win.Document
-						if doc:
-							selected = doc.SelectedItems()
-							if selected and selected.Count > 0:
-								for i in range(selected.Count):
-									try:
-										item = selected.Item(i)
-										p = getattr(item, "Path", "")
-										if not p and hasattr(item, "Target"):
-											try:
-												p = item.Target.Path
-											except Exception:
-												pass
-										if p:
-											paths.append(p)
-										del item
-									except Exception:
-										continue
-								if paths:
-									break
-				except Exception:
-					continue
+					doc = win_obj.Document
+					if doc:
+						selected = doc.SelectedItems()
+						if selected and selected.Count > 0:
+							for i in range(selected.Count):
+								try:
+									item = selected.Item(i)
+									p = getattr(item, "Path", "")
+									if not p and hasattr(item, "Target"):
+										try:
+											p = item.Target.Path
+										except Exception:
+											pass
+									if p:
+										found.append(p)
+									del item
+								except Exception:
+									continue
 				finally:
 					if selected:
 						del selected
 					if doc:
 						del doc
+				return found
+
+			if is_desktop:
+				try:
+					res = windows.FindWindowSW(0, 0, 8, 1)
+					desk_win = res[1] if isinstance(res, tuple) else res
+					if desk_win:
+						paths.extend(_extract_selected_paths(desk_win))
+						del desk_win
+				except Exception:
+					pass
+
+			if not paths:
+				for win in windows:
+					try:
+						win_hwnd = getattr(win, "HWND", None)
+						if not win_hwnd:
+							continue
+
+						is_target = win_hwnd in hwnds
+						if not is_target and is_desktop:
+							try:
+								win_cls = winUser.getClassName(win_hwnd)
+								if win_cls in ("Progman", "WorkerW"):
+									is_target = True
+							except Exception:
+								pass
+
+						if is_target:
+							paths.extend(_extract_selected_paths(win))
+							if paths:
+								break
+					except Exception:
+						continue
 		except Exception:
 			pass
 		finally:
@@ -901,6 +919,120 @@ def markdown_to_html(text, full_page=False):
 		f'</style></head>'
 		f'<body>{html_body}</body></html>'
 	)
+
+
+def build_document_export_html(raw_body):
+	if is_rtl_text(raw_body):
+		return (
+			f'<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="UTF-8">'
+			f'<style>'
+			f'body{{font-family:Tahoma,"Segoe UI",Arial,sans-serif;direction:rtl;text-align:right;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
+			f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px;direction:rtl;text-align:right}}'
+			f'table{{direction:rtl;text-align:right;width:100%;border-collapse:collapse;margin-bottom:10px}}'
+			f'td,th{{border:1px solid #ccc;padding:8px;text-align:right;direction:rtl}}'
+			f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace;direction:ltr;text-align:left}}'
+			f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace;direction:ltr}}'
+			f'</style>'
+			f'</head><body dir="rtl" style="direction: rtl; text-align: right; font-family: Tahoma, \'Segoe UI\', Arial, sans-serif;">{raw_body}</body></html>'
+		)
+	return (
+		f'<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="UTF-8">'
+		f'<style>'
+		f'body{{font-family:"Segoe UI",Arial,sans-serif;line-height:1.6;padding:20px;color:#333;margin:0 auto}}'
+		f'h1,h2,h3{{color:#2c3e50;border-bottom:1px solid #eee;padding-bottom:5px}}'
+		f'table{{width:100%;border-collapse:collapse;margin-bottom:10px}}'
+		f'td,th{{border:1px solid #ccc;padding:8px;text-align:left}}'
+		f'pre{{background-color:#f4f4f4;padding:10px;border-radius:5px;overflow-x:auto;font-family:Consolas,monospace}}'
+		f'code{{background-color:#f4f4f4;padding:2px 5px;border-radius:3px;font-family:Consolas,monospace}}'
+		f'</style>'
+		f'</head><body>{raw_body}</body></html>'
+	)
+
+
+def _find_chromium_pdf_binary():
+	candidates = [
+		os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+		os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+		os.path.expandvars(r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"),
+		os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+		os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+		os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+		os.path.expandvars(r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+		os.path.expandvars(r"%ProgramFiles(x86)%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+		os.path.expandvars(r"%LocalAppData%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+	]
+	for path in candidates:
+		if path and os.path.isfile(path):
+			return path
+	for name in ("msedge", "chrome", "brave"):
+		found = shutil.which(name)
+		if found and os.path.isfile(found):
+			return found
+	return None
+
+
+def _write_html_to_pdf_chromium(source, pdf_path):
+	binary = _find_chromium_pdf_binary()
+	if not binary:
+		return False
+	creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+	try:
+		with tempfile.TemporaryDirectory(prefix="va_pdf_") as tmp_dir:
+			html_path = os.path.join(tmp_dir, "document.html")
+			tmp_pdf = os.path.join(tmp_dir, "document.pdf")
+			profile_dir = os.path.join(tmp_dir, "profile")
+			with open(html_path, "w", encoding="utf-8") as f:
+				f.write(source)
+			cmd = [
+				binary,
+				"--headless",
+				"--disable-gpu",
+				"--no-first-run",
+				"--no-default-browser-check",
+				"--no-pdf-header-footer",
+				f"--user-data-dir={profile_dir}",
+				f"--print-to-pdf={tmp_pdf}",
+				Path(html_path).as_uri(),
+			]
+			res = subprocess.run(
+				cmd,
+				stdout=subprocess.DEVNULL,
+				stderr=subprocess.PIPE,
+				timeout=60,
+				creationflags=creationflags,
+			)
+			if res.returncode == 0 and os.path.isfile(tmp_pdf) and os.path.getsize(tmp_pdf) > 0:
+				parent = os.path.dirname(os.path.abspath(pdf_path))
+				if parent:
+					os.makedirs(parent, exist_ok=True)
+				shutil.move(tmp_pdf, pdf_path)
+				return True
+			err = res.stderr.decode("utf-8", errors="replace").strip() if res.stderr else ""
+			log.warning(f"Chromium PDF export failed (rc={res.returncode}): {err}")
+	except Exception as e:
+		log.warning(f"Chromium PDF export failed: {e}")
+	return False
+
+
+def write_html_to_pdf(html_content, pdf_path):
+	source = html_content if html_content and html_content.strip() else "<html><body><p></p></body></html>"
+	if _write_html_to_pdf_chromium(source, pdf_path):
+		return
+	if not fitz:
+		raise RuntimeError("PyMuPDF (fitz) is not available.")
+	story = fitz.Story(source)
+	mediabox = fitz.paper_rect("a4")
+	where = mediabox + (36, 36, -36, -36)
+	writer = fitz.DocumentWriter(pdf_path)
+	try:
+		more = 1
+		while more:
+			device = writer.begin_page(mediabox)
+			more, _ = story.place(where)
+			story.draw(device, None)
+			writer.end_page()
+	finally:
+		writer.close()
 
 
 def convert_json_to_srt_string(json_text, chunk_size=1200, segments=None, global_chars=None):
@@ -1260,3 +1392,58 @@ def _generate_object_signature(obj):
 	raw_name = raw_name or ""
 
 	return f"sig_{role_type}_{unique_signature}_{raw_name}"
+
+
+def populate_choice(ctrl, items):
+	ctrl.Freeze()
+	try:
+		ctrl.Set([label for label, _ in items])
+		for idx, (_, data) in enumerate(items):
+			ctrl.SetClientData(idx, data)
+	finally:
+		ctrl.Thaw()
+
+
+def is_local_custom_url(url):
+	if not url:
+		return False
+	try:
+		import urllib.parse
+
+		parsed = urllib.parse.urlparse(url.strip())
+		host = (parsed.hostname or "").lower()
+		if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+			return True
+	except Exception:
+		pass
+	low = url.strip().lower()
+	return any(h in low for h in ("//localhost", "//127.0.0.1", "//[::1]"))
+
+
+def downscale_base64_image(b64_data, mime_type="image/jpeg", max_dim=640, quality=80):
+	if not b64_data or not max_dim or max_dim <= 0:
+		return b64_data, mime_type
+	try:
+		import base64
+		import io
+		from PIL import Image
+
+		raw = base64.b64decode(b64_data)
+		img = Image.open(io.BytesIO(raw))
+		w, h = img.size
+		if max(w, h) <= max_dim:
+			return b64_data, mime_type
+		if w >= h:
+			new_w = max_dim
+			new_h = max(1, int(round(h * (max_dim / float(w)))))
+		else:
+			new_h = max_dim
+			new_w = max(1, int(round(w * (max_dim / float(h)))))
+		resample = getattr(Image, "Resampling", Image).LANCZOS
+		img = img.resize((new_w, new_h), resample)
+		out = io.BytesIO()
+		img.convert("RGB").save(out, format="JPEG", quality=quality)
+		return base64.b64encode(out.getvalue()).decode("utf-8"), "image/jpeg"
+	except Exception as e:
+		log.debug(f"Image downscale skipped: {e}")
+		return b64_data, mime_type
