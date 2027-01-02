@@ -2,6 +2,8 @@
 
 <!-- DOWNLOAD_COUNT_START --> Total Downloads: 93,827 <!-- DOWNLOAD_COUNT_END -->
 
+> **Notice:** Internet access is currently completely cut off in my country. If updates are delayed or you do not receive a reply to issues, pull requests, or messages, this is the reason. Thank you for your patience and understanding.
+
 **Vision Assistant Pro** is an advanced, multi-modal AI assistant for NVDA. It leverages world-class AI engines to provide intelligent screen reading, translation, voice dictation, and document analysis.
 
 _This add-on was released to the community in honor of the International Day of Persons with Disabilities._
